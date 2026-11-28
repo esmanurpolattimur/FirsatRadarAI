@@ -38,7 +38,7 @@ QLabel#StatLabel {{ color: {TEXT_MUTED}; font-size: 9pt; }}
 QLabel#Badge {{ border-radius: 9px; padding: 2px 8px; font-size: 8.5pt; font-weight: 600; }}
 QLabel#Notice {{ background: {SURFACE_2}; border: 1px solid {BORDER}; border-left: 3px solid {AMBER};
                  border-radius: 6px; padding: 8px 10px; color: {TEXT}; }}
-QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainTextEdit {{
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateTimeEdit, QTextEdit, QPlainTextEdit {{
     background: {SURFACE_2}; border: 1px solid {BORDER}; border-radius: 6px; padding: 6px 8px; }}
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QTextEdit:focus, QPlainTextEdit:focus {{ border-color: {PURPLE}; }}
 QComboBox QAbstractItemView {{ background: {SURFACE}; border: 1px solid {BORDER}; selection-background-color: {SURFACE_2}; }}
@@ -58,12 +58,13 @@ QScrollBar:horizontal {{ background: transparent; height: 10px; }}
 QScrollBar::handle:horizontal {{ background: {BORDER}; border-radius: 5px; min-width: 30px; }}
 QToolTip {{ background: {SURFACE_2}; color: {TEXT}; border: 1px solid {BORDER}; padding: 4px; }}
 QDialog {{ background: {BG}; }}
-QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{
+QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button,
+QDateTimeEdit::up-button, QDateTimeEdit::down-button {{
     background: {SURFACE}; border: none; width: 18px; }}
 QSpinBox::up-button:hover, QSpinBox::down-button:hover, QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {{
     background: {BORDER}; }}
-QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{ image: url(ARROW_UP); width: 8px; height: 8px; }}
-QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{ image: url(ARROW_DOWN); width: 8px; height: 8px; }}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow, QDateTimeEdit::up-arrow {{ image: url(ARROW_UP); width: 8px; height: 8px; }}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow, QDateTimeEdit::down-arrow {{ image: url(ARROW_DOWN); width: 8px; height: 8px; }}
 QComboBox::drop-down {{ border: none; width: 22px; }}
 QComboBox::down-arrow {{ image: url(ARROW_DOWN); width: 10px; height: 10px; }}
 QTabWidget::pane {{ border: none; }}

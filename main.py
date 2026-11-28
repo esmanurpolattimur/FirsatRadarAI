@@ -9,6 +9,8 @@ Kullanım:
     python main.py scan [kaynak]    # kaynakları tara (ör. scan tubitak); --due: yalnızca vadesi gelenler
     python main.py add-link URL     # bir ilan bağlantısını elle ekle
     python main.py match [-n 5]     # uygunluk puanlarını hesapla, en uygun fırsatları göster
+    python main.py notify           # hatırlatmaları kontrol et (--test: deneme, --history N: geçmiş)
+    python main.py --minimized      # pencere açmadan tepside başla (Windows açılışı için)
 """
 
 from __future__ import annotations
@@ -64,8 +66,35 @@ def _print_matches(ctx, n: int, show_all: bool) -> None:
                 break
 
 
+def _notify(ctx, args) -> None:
+    from sqlalchemy import select
+
+    from app.database.models import Notification
+    from app.ui_text import fmt_datetime
+
+    nm = ctx.notifications
+    if args.test:
+        print("Deneme bildirimi gönderildi." if nm.send_test() else "Deneme bildirimi gönderilemedi.")
+        return
+    if args.history:
+        with ctx.db.session() as s:
+            from app.notifications.notification_rules import GROUPED_MARKER
+
+            q = (select(Notification).where((Notification.suppressed_reason.is_(None))
+                                            | (Notification.suppressed_reason != GROUPED_MARKER))
+                 .order_by(Notification.created_at.desc()).limit(args.history))
+            for n in s.scalars(q):
+                state = ("teslim edildi" if n.delivered_at else
+                         f"bastırıldı: {n.suppressed_reason}" if n.suppressed_reason else
+                         f"hata: {n.delivery_error}" if n.delivery_error else "bekliyor")
+                print(f"{fmt_datetime(n.created_at)} [{n.priority.value}] {n.title} — {state}")
+        return
+    print(f"{nm.tick()} bildirim teslim edildi.")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="firsatradar")
+    parser.add_argument("--minimized", action="store_true", help="Pencere açmadan sistem tepsisinde başla")
     sub = parser.add_subparsers(dest="cmd")
     sub.add_parser("summary")
     sub.add_parser("backup")
@@ -81,6 +110,9 @@ def main(argv: list[str] | None = None) -> int:
     mt = sub.add_parser("match", help="Uygunluk puanlarını hesapla ve en uygun fırsatları göster")
     mt.add_argument("-n", type=int, default=5, help="Gösterilecek fırsat sayısı")
     mt.add_argument("--all", action="store_true", help="Kapanmış ve engelli fırsatları da göster")
+    nt = sub.add_parser("notify", help="Hatırlatmaları kontrol et ve bekleyen bildirimleri göster")
+    nt.add_argument("--test", action="store_true", help="Deneme bildirimi gönder")
+    nt.add_argument("--history", type=int, metavar="N", help="Son N bildirimi listele")
     args = parser.parse_args(argv)
 
     ctx = bootstrap()
@@ -88,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd is None:
             from app.ui.app import run_gui
 
-            return run_gui(ctx)
+            return run_gui(ctx, minimized=args.minimized)
         if args.cmd == "summary":
             _summary(ctx)
         elif args.cmd == "backup":
@@ -116,6 +148,8 @@ def main(argv: list[str] | None = None) -> int:
                 ctx.matching_service.flush_now()  # çıkmadan önce yeni ilanları puanla
         elif args.cmd == "match":
             _print_matches(ctx, args.n, args.all)
+        elif args.cmd == "notify":
+            _notify(ctx, args)
         elif args.cmd == "demo":
             from app.seed.demo_data import load_demo, remove_demo
 

@@ -8,5 +8,7 @@ requests>=2.32
 beautifulsoup4>=4.12
 # Eşleştirme (TF-IDF, kosinüs benzerliği)
 scikit-learn>=1.5
+# Windows bildirim merkezi (yalnızca Windows'ta kurulur)
+winotify>=1.1; sys_platform == "win32"
 # Test
 pytest>=8

@@ -62,6 +62,7 @@ class UpsertResult:
     created: bool
     changed_fields: list[str] = field(default_factory=list)
     date_changes: list[tuple[DateType, date | None, date]] = field(default_factory=list)
+    previous_status: OpportunityStatus | None = None
 
     @property
     def updated(self) -> bool:
@@ -121,6 +122,7 @@ class OpportunityRepository:
                         break
 
         created = opp is None
+        previous_status = None if created else opp.status
         changed: list[str] = []
         if created:
             opp = Opportunity(
@@ -163,7 +165,7 @@ class OpportunityRepository:
             self._replace_requirements(opp, data)
 
         self.s.flush()
-        return UpsertResult(opp, created, changed, date_changes)
+        return UpsertResult(opp, created, changed, date_changes, previous_status)
 
     @staticmethod
     def _should_update_status(opp: Opportunity, data: OpportunityData) -> bool:
@@ -458,7 +460,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "notifications.quiet_hours": {"start": "23:00", "end": "08:00"},
     "notifications.daily_limit": 10,
     "notifications.min_match_score": 70,
+    "notifications.reminder_min_score": 80,
     "notifications.repeat_hours": 24,
+    "notifications.reminder_hour": 9,
     "notifications.categories": {
         "competition": True, "internship": True, "entrepreneurship": True,
         "research_grant": True, "education": True, "scholarship": True, "research": True,

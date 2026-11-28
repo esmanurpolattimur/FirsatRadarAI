@@ -162,7 +162,8 @@ class SourceManager:
                     if up.created:
                         created_ids.append(up.opportunity.id)
                     elif up.updated:
-                        updated_ids.append(up.opportunity.id)
+                        updated_ids.append((up.opportunity.id, up.previous_status, list(up.changed_fields),
+                                            [c[0].value for c in up.date_changes]))
                         log.debug("Güncellendi #%s: alanlar=%s tarihler=%s", up.opportunity.id,
                                   up.changed_fields, up.date_changes)
                 closing = int(SettingsRepository(s).get("closing_soon_days") or 7)
@@ -173,8 +174,9 @@ class SourceManager:
             summary = self._finish(run_id, summary)
             for oid in created_ids:
                 bus.publish("opportunity.created", opportunity_id=oid)
-            for oid in updated_ids:
-                bus.publish("opportunity.updated", opportunity_id=oid)
+            for oid, prev, fields, date_changes in updated_ids:
+                bus.publish("opportunity.updated", opportunity_id=oid, previous_status=prev,
+                            changed_fields=fields, date_changes=date_changes)
             return summary
         finally:
             self._lock.release()

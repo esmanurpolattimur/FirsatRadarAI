@@ -19,6 +19,7 @@ from app.ui.pages.applications import ApplicationsPage
 from app.ui.pages.base import PlaceholderPage
 from app.ui.pages.dashboard import DashboardPage
 from app.ui.pages.for_you import ForYouPage
+from app.ui.pages.notifications_page import NotificationsPage
 from app.ui.pages.opportunities import OpportunitiesPage
 from app.ui.pages.opportunity_detail import OpportunityDetailDialog
 from app.ui.pages.portfolio import PortfolioPage
@@ -30,13 +31,15 @@ log = get_logger("ui")
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, data: UIData, source_manager=None) -> None:
+    def __init__(self, data: UIData, source_manager=None, notifications=None) -> None:
         super().__init__()
         self.data = data
         self.source_manager = source_manager
+        self.notifications = notifications
         self.bridge = EventBridge()
         self.bridge.scan_finished.connect(self._on_scan_finished)
         self.bridge.matches_updated.connect(self._refresh_current)
+        self.bridge.notifications_changed.connect(self._on_notifications_changed)
         self._really_quit = False
         self._tray_hint_shown = False
         self.setWindowTitle(config.APP_NAME)
@@ -81,6 +84,7 @@ class MainWindow(QMainWindow):
         self.nav.currentRowChanged.connect(self._on_nav)
         self.nav.setCurrentRow(0)
         self._setup_tray()
+        self._on_notifications_changed()
 
     # ------------------------------------------------------------------ #
     def _add(self, key: str, label: str, page: QWidget) -> None:
@@ -119,9 +123,7 @@ class MainWindow(QMainWindow):
         self._add("applications", "Başvurularım", ApplicationsPage(d))
         self._add("portfolio", "Profil ve projeler", PortfolioPage(d))
         self._add("sources", "Kaynak yönetimi", SourcesPage(d, self.source_manager))
-        self._add("notifications", "Bildirimler", PlaceholderPage(
-            d, "Bildirimler", "Bildirim geçmişi.", "Aşama 6",
-            "Windows masaüstü bildirimleri ve geçmişi burada görünecek."))
+        self._add("notifications", "Bildirimler", NotificationsPage(d, self.notifications))
         self._add("settings", "Ayarlar", SettingsPage(d))
 
     def _on_nav(self, row: int) -> None:
@@ -145,6 +147,29 @@ class MainWindow(QMainWindow):
                 page.refresh()
             except Exception:
                 log.exception("Sayfa yenilenemedi")
+
+    def _on_notifications_changed(self) -> None:
+        """Menüde okunmamış bildirim sayısını gösterir."""
+        if self.notifications is None:
+            return
+        count = self.notifications.unread_count()
+        idx = list(self.pages).index("notifications")
+        self.nav.item(idx).setText(f"Bildirimler ({count})" if count else "Bildirimler")
+        if self.stack.currentWidget() is self.pages["notifications"]:
+            self.pages["notifications"].refresh()
+
+    def show_opportunity_from_notification(self, opportunity_id: int) -> None:
+        self.show_normal()
+        if self.notifications is not None:
+            from sqlalchemy import select
+
+            from app.database.models import Notification
+
+            with self.data.db.session() as s:
+                ids = list(s.scalars(select(Notification.id).where(Notification.opportunity_id == opportunity_id,
+                                                                    Notification.read_at.is_(None))))
+            self.notifications.mark_read(ids)
+        self.show_opportunity(opportunity_id)
 
     def navigate_to(self, key: str) -> None:
         keys = list(self.pages)

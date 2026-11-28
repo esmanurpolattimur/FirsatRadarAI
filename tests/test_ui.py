@@ -195,3 +195,35 @@ def test_for_you_page_and_detail_show_match(qapp, db):
     OpportunityDetailDialog(detail, "Europe/Istanbul", win).close()
     assert data.dashboard().top_matches is not None
     win.close()
+
+
+def test_notifications_page_and_settings(qapp, db):
+    from datetime import datetime, timezone
+
+    from app.database.repository import SettingsRepository
+    from app.notifications.notification_manager import NotificationManager
+    from app.notifications.windows_toast import LogNotifier
+
+    nm = NotificationManager(db, LogNotifier(), now=lambda: datetime(2026, 11, 28, 12, tzinfo=timezone.utc))
+    assert nm.send_test()
+    win = MainWindow(UIData(db), notifications=nm)
+    win.navigate_to("notifications")
+    page = win.pages["notifications"]
+    assert page.table.rowCount() == 1 and "Gönderildi" in page.table.item(0, 4).text()
+    idx = list(win.pages).index("notifications")
+    assert win.nav.item(idx).text() == "Bildirimler (1)"
+    page._mark_all()
+    win._on_notifications_changed()
+    assert win.nav.item(idx).text() == "Bildirimler"
+
+    win.navigate_to("settings")
+    sp = win.pages["settings"]
+    sp.daily_limit.setValue(3)
+    sp.categories["internship"].setChecked(False)
+    sp.save()
+    with db.session() as s:
+        repo = SettingsRepository(s)
+        assert repo.get("notifications.daily_limit") == 3
+        assert repo.get("notifications.categories")["internship"] is False
+    assert "kaydedildi" in sp.status.text()
+    win.close()

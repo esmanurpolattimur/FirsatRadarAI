@@ -181,4 +181,61 @@
   proje adı ve alanlarından hesaplanıyor.
 - LLM ile ilan analizi (V1.5) henüz yok.
 
-## Sıradaki: Aşama 6 — Bildirim sistemi
+## Aşama 6 — Bildirim sistemi ✅
+
+**Bildirim türleri (bölüm 8.1)**
+
+| Olay | Ne zaman | Öncelik |
+|---|---|---|
+| Yeni fırsatlar | Tarama başına tek özet | Düşük |
+| Çok uygun yeni fırsat | Puan ≥ “çok uygun” eşiği (70), engelsiz, açık. 3'ten fazlaysa tek toplu bildirim | Yüksek |
+| Başvuru açıldı | Durum “yakında/duyuruldu”dan “açık”a geçti ve resmî kaynakta doğrulandı | Orta |
+| Son başvuruya 7 / 3 gün | Saat 09:00 (ayarlanabilir) | Orta |
+| Son başvuruya 1 gün | 09:00 | Yüksek |
+| Son gün | 09:00 | Kritik |
+| Kaynak hatası | Kaynak art arda 3 kez taranamadığında, her hata serisinde bir kez | Orta |
+| Daha sonra hatırlat | Kullanıcı ertelediğinde, 1 gün sonra | Orta |
+
+- Son tarih hatırlatmaları yalnızca **takip edilen** fırsatlar için: aktif başvurusu olanlar
+  veya puanı **hatırlatma eşiğinin (80)** üstündekiler. Başvuru yapıldı/vazgeçildi, ilan kapandı
+  veya puan düştüyse bekleyen hatırlatmalar iptal edilir.
+- Hatırlatmalar `reminders` tablosunda planlanır: yeniden başlatmada kaybolmaz; son tarih
+  değişirse yeniden planlanır. Son tarihe az kala bulunan ilanlarda geçmiş günlerin hatırlatması
+  atlanır.
+- Teslim kuralları: sessiz saatlerde bekletme (gece yarısını aşan aralık desteklenir), günlük
+  sınır (kritikler hariç), kategori bazında kapatma, son tarihi geçmiş hatırlatmaları bastırma.
+  Her bildirim benzersiz anahtarla bir kez oluşur; bastırılan ve gösterilemeyenler nedeniyle
+  geçmişte kalır.
+- Göstericiler: Windows'ta **winotify** (Windows bildirim merkezi; “İlanı Gör” ve “Takvime Ekle”
+  düğmeleri), diğer durumlarda sistem tepsisi balonu (tıklayınca fırsat detayı açılır).
+  “Takvime Ekle” son başvuru tarihini `.ics` dosyası olarak (1 gün önce alarmıyla) açar.
+- Bildirimler ekranı: geçmiş, durum/bastırılma nedeni, okundu, “Daha sonra hatırlat”, deneme
+  bildirimi; menüde okunmamış sayısı.
+- Ayarlar ekranı düzenlenebilir: bildirimler açık/kapalı, sessiz saatler, günlük sınır, iki
+  eşik, hatırlatma saati, kategoriler, tepsiye küçültme, **Windows açılışında başlat** (yalnızca
+  kullanıcı açarsa; `HKCU\...\Run`, `--minimized` ile tepside başlar).
+- Zamanlayıcı her dakika bildirim kontrolü yapar. Komut satırı: `python main.py notify`,
+  `notify --test`, `notify --history 20`.
+- 17 yeni test (sabit saatle): toplam 140 test geçiyor.
+
+**Uçtan uca deneme (gerçek Devpost taraması, boş veritabanı)**
+- Tarama → 1 özet bildirimi; otomatik puanlama → 48 çok uygun ilan için 1 toplu bildirim;
+  son tarih hatırlatma eşiğini geçen 15 ilan için 60 hatırlatma planlandı; ikinci çalıştırmada
+  tekrar bildirim yok.
+
+**Bu aşamada verilen tasarım kararı**
+- İlk denemede hatırlatmalar “çok uygun” eşiğine (70) bağlıydı; 48 hackathon için 4'er
+  hatırlatma planlanıyordu, bu da her gün günlük sınırı dolduracaktı. Hatırlatmalar için ayrı
+  eşik (varsayılan 80) eklendi; takip edilen başvurular eşikten bağımsız hatırlatılır.
+
+**Bilinen kısıtlar**
+- **Windows bildirimleri bu ortamda gerçek olarak test edilemedi** (Linux). Windows
+  göstericisi winotify ile yazıldı ve kurulamazsa tepsi balonuna düşecek şekilde korundu;
+  Windows'ta deneme bildirimi ile doğrulanmalı. Windows başlangıç kaydı sahte kayıt defteriyle
+  test edildi.
+- Windows bildirimindeki düğmeler tarayıcıyı/takvim dosyasını açar; uygulama içinde işlem
+  (ör. “Daha sonra”) bildirim merkezinden yapılamaz, Bildirimler ekranından yapılır.
+- Hazırlık hatırlatmaları (tahmini dönemler) Aşama 8'de, başvuru takibi hatırlatmaları
+  Aşama 7'de eklenecek.
+
+## Sıradaki: Aşama 7 — Takvim ve başvuru yönetimi

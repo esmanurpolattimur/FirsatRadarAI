@@ -396,6 +396,9 @@ class Opportunity(TimestampMixin, Base):
         current = [d for d in self.dates if d.date_type == date_type and d.superseded_at is None]
         return max(current, key=lambda d: d.recorded_at) if current else None
 
+    def current_date_obj(self, date_type: DateType = DateType.APPLICATION_DEADLINE) -> OpportunityDate | None:
+        return self.current_date(date_type)
+
     @property
     def deadline(self) -> date | None:
         d = self.current_date(DateType.APPLICATION_DEADLINE)

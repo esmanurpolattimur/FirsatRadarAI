@@ -7,9 +7,9 @@ puanlayan ve Windows bildirimi gönderen kişisel masaüstü asistanı.
 Ürün gereksinimleri: [docs/PROJE_PLANI.md](docs/PROJE_PLANI.md) ·
 Geliştirme durumu: [docs/ILERLEME.md](docs/ILERLEME.md)
 
-> **Durum:** Aşama 1–5 tamamlandı: altyapı ve veritabanı, masaüstü arayüzü,
+> **Durum:** Aşama 1–6 tamamlandı: altyapı ve veritabanı, masaüstü arayüzü,
 > profil ve proje portföyü, fırsat toplama (Devpost, TÜBİTAK, TEKNOFEST + elle
-> bağlantı), gerekçeli uygunluk puanlama. Bildirimler henüz yok.
+> bağlantı), gerekçeli uygunluk puanlama, masaüstü bildirimleri ve hatırlatmalar.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -32,6 +32,7 @@ python main.py summary           # komut satırında özet
 python main.py scan              # hazır kaynakları tara (scan tubitak: tek kaynak)
 python main.py add-link URL      # bir ilan bağlantısını elle ekle
 python main.py match -n 5        # en uygun 5 fırsatı gerekçeleriyle göster
+python main.py notify --test     # deneme bildirimi (notify --history 20: geçmiş)
 python main.py demo              # arayüzü denemek için DEMO kayıt ekler (--remove ile siler)
 python main.py backup            # data/backups altına yedek alır
 python main.py restore DOSYA.db  # önce mevcut veritabanını yedekler, sonra geri yükler
@@ -51,6 +52,7 @@ app/database/    modeller, bağlantı/yedekleme, repository, DTO, geçişler
 app/processors/  temizleme, Türkçe tarih çıkarımı, sınıflandırma, doğrulama, normalizasyon
 app/seed/        başlangıç profili, projeler, kaynak listesi, demo veri
 app/ai/          kavram sözlüğü, şart çıkarımı, puanlama, eşleştirme motoru
+app/notifications/ bildirim kuralları, hatırlatmalar, Windows bildirimi, takvim (.ics)
 app/collectors/  kaynak adaptörleri, kurallara uyan HTTP istemcisi, tarama yöneticisi
 app/scheduler/   arka plan zamanlayıcısı
 app/portfolio/   profil, beceri, ilgi alanı ve proje yönetimi + doğrulama

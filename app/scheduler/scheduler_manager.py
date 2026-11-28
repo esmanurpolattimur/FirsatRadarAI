@@ -22,8 +22,9 @@ FIRST_CHECK_DELAY_SECONDS = 30
 
 
 class SchedulerManager:
-    def __init__(self, source_manager: SourceManager) -> None:
+    def __init__(self, source_manager: SourceManager, notifications=None) -> None:
         self.sources = source_manager
+        self.notifications = notifications  # NotificationManager (isteğe bağlı)
         self.scheduler = BackgroundScheduler(timezone="UTC", job_defaults={"coalesce": True, "max_instances": 1,
                                                                            "misfire_grace_time": 3600})
 
@@ -33,6 +34,10 @@ class SchedulerManager:
         first = datetime.now(timezone.utc) + timedelta(seconds=FIRST_CHECK_DELAY_SECONDS)
         self.scheduler.add_job(self.check_due_sources, "interval", minutes=CHECK_INTERVAL_MINUTES,
                                next_run_time=first, id="scan_due_sources", replace_existing=True)
+        if self.notifications is not None:
+            self.scheduler.add_job(self.notification_tick, "interval", minutes=1,
+                                   next_run_time=datetime.now(timezone.utc) + timedelta(seconds=10),
+                                   id="notifications", replace_existing=True)
         self.scheduler.start()
         log.info("Zamanlayıcı başladı: %d dakikada bir vadesi gelen kaynaklar taranacak.", CHECK_INTERVAL_MINUTES)
 
@@ -42,6 +47,12 @@ class SchedulerManager:
                 log.info("Zamanlanmış tarama: %s", summary.message)
         except Exception:  # noqa: BLE001 - zamanlayıcı iş parçacığı ölmemeli
             log.exception("Zamanlanmış tarama hatası")
+
+    def notification_tick(self) -> None:
+        try:
+            self.notifications.tick()
+        except Exception:  # noqa: BLE001
+            log.exception("Bildirim kontrolü hatası")
 
     def shutdown(self) -> None:
         if self.scheduler.running:

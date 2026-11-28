@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 
+from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QApplication
 
 import config
@@ -28,7 +29,22 @@ def create_qt_app(argv: list[str] | None = None) -> QApplication:
     return app
 
 
-def run_gui(ctx: AppContext) -> int:
+class _MainThreadNotifier(QObject):
+    """Bildirimleri ana (arayüz) iş parçacığında gösterir; zamanlayıcı başka iş parçacığında çalışır."""
+
+    _show = Signal(object)
+
+    def __init__(self, inner) -> None:
+        super().__init__()
+        self.inner = inner
+        self.name = getattr(inner, "name", "notifier")
+        self._show.connect(self.inner.show, Qt.ConnectionType.QueuedConnection)
+
+    def show(self, toast) -> None:
+        self._show.emit(toast)
+
+
+def run_gui(ctx: AppContext, minimized: bool = False) -> int:
     if sys.platform == "win32":
         # Görev çubuğunda Python yerine uygulamanın kendi simgesi görünsün.
         try:
@@ -38,13 +54,22 @@ def run_gui(ctx: AppContext) -> int:
         except Exception:  # noqa: BLE001
             pass
     from app.collectors.source_manager import SourceManager
+    from app.notifications.windows_toast import choose_notifier
     from app.scheduler.scheduler_manager import SchedulerManager
 
     app = create_qt_app()
     source_manager = SourceManager(ctx.db)
-    scheduler = SchedulerManager(source_manager)
-    window = MainWindow(UIData(ctx.db), source_manager)
-    window.show()
+    scheduler = SchedulerManager(source_manager, ctx.notifications)
+    window = MainWindow(UIData(ctx.db), source_manager, ctx.notifications)
+    if ctx.notifications is not None:
+        icon = config.CACHE_DIR / "ui" / "app_icon.png"
+        app_icon().pixmap(256, 256).save(str(icon))
+        ctx.notifications.notifier = _MainThreadNotifier(
+            choose_notifier(window.tray, on_click=window.show_opportunity_from_notification, icon_path=icon))
+    if minimized and window.tray is not None:
+        window.hide()
+    else:
+        window.show()
     if window.tray is None:
         app.setQuitOnLastWindowClosed(True)
     scheduler.start()

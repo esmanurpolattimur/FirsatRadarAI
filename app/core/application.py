@@ -20,6 +20,7 @@ class AppContext:
     db: Database
     matcher: object | None = None          # app.ai.matcher.MatchingEngine
     matching_service: object | None = None  # olaylarla otomatik yeniden puanlama
+    notifications: object | None = None     # app.notifications.notification_manager.NotificationManager
 
 
 def bootstrap(database_url: str | None = None, seed: bool = True, services: bool = True) -> AppContext:
@@ -46,5 +47,9 @@ def bootstrap(database_url: str | None = None, seed: bool = True, services: bool
         ctx.matcher = MatchingEngine(db)
         ctx.matching_service = MatchingService(ctx.matcher)
         ctx.matching_service.attach()
+        from app.notifications.notification_manager import NotificationManager
+
+        ctx.notifications = NotificationManager(db)
+        ctx.notifications.attach()
     log.info("%s %s başlatıldı. Veri klasörü: %s", config.APP_NAME, config.APP_VERSION, config.DATA_DIR)
     return ctx
