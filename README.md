@@ -7,8 +7,9 @@ puanlayan ve Windows bildirimi gönderen kişisel masaüstü asistanı.
 Ürün gereksinimleri: [docs/PROJE_PLANI.md](docs/PROJE_PLANI.md) ·
 Geliştirme durumu: [docs/ILERLEME.md](docs/ILERLEME.md)
 
-> **Durum:** Aşama 1 (altyapı, veritabanı) ve Aşama 2 (masaüstü arayüzü)
-> tamamlandı. Veri toplama, eşleştirme ve bildirimler henüz yok.
+> **Durum:** Aşama 1 (altyapı, veritabanı), Aşama 2 (masaüstü arayüzü) ve
+> Aşama 3 (profil ve proje portföyü) tamamlandı. Veri toplama, eşleştirme ve
+> bildirimler henüz yok.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -46,6 +47,7 @@ app/core/        önyükleme, loglama, olay yolu
 app/database/    modeller, bağlantı/yedekleme, repository, DTO, geçişler
 app/processors/  metin/URL normalizasyonu, tekrar anahtarı
 app/seed/        başlangıç profili, projeler, kaynak listesi, demo veri
+app/portfolio/   profil, beceri, ilgi alanı ve proje yönetimi + doğrulama
 app/ui/          PySide6 arayüzü: tema, bileşenler, ekranlar, veri katmanı
 tests/           pytest testleri
 docs/            proje planı ve ilerleme raporu

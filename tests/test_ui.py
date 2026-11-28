@@ -70,3 +70,74 @@ def test_closed_hidden_by_default(qapp, db):
     page = win.pages["discover"]
     assert page.model.rowCount() == 4 and page.proxy.rowCount() == 3
     win.close()
+
+
+def test_profile_tab_edit_and_validation(qapp, db):
+    from app.portfolio.profile_manager import ProfileManager
+
+    win = MainWindow(UIData(db))
+    win.navigate_to("portfolio")
+    page = win.pages["portfolio"]
+    tab = page.profile_tab
+    assert tab.f["university"].text() == "Konya Teknik Üniversitesi"
+    tab.f["grade"].setValue(4)
+    tab.f["english_level"].setCurrentText("B2")
+    tab.save()
+    assert ProfileManager(db).load().profile.grade == 4
+    assert "kaydedildi" in tab.status.text()
+
+    tab.f["department"].setText("")
+    tab.save()
+    assert "boş" in tab.status.text()
+    assert ProfileManager(db).load().profile.department  # değişmedi
+    win.close()
+
+
+def test_projects_tab_create_edit_delete(qapp, db, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    from app.portfolio.project_manager import ProjectManager
+
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
+    win = MainWindow(UIData(db))
+    win.navigate_to("portfolio")
+    page = win.pages["portfolio"]
+    page.tabs.setCurrentWidget(page.projects_tab)
+    tab = page.projects_tab
+    assert tab.list.count() == 7 and tab.editor.project_id is not None
+
+    tab.new_project()
+    ed = tab.editor
+    ed.f["name"].setText("Yeni Proje")
+    ed.f["technologies"].setText("Python, PyTorch")
+    ed.f["github_url"].setText("github.com/x/y")
+    assert ed.is_dirty()
+    tab.save()
+    assert tab.list.count() == 8 and not ed.is_dirty()
+    saved = ProjectManager(db).get(ed.project_id)
+    assert saved.technologies == ["Python", "PyTorch"] and saved.github_url == "https://github.com/x/y"
+    assert tab.list.currentItem().text().startswith("Yeni Proje")
+
+    ed.f["demo_url"].setText("geçersiz adres")
+    tab.save()
+    assert "Geçerli bir web adresi" in tab.status.text()
+
+    tab.delete_project()
+    assert tab.list.count() == 7
+    win.close()
+
+
+def test_skills_tab_add_interest(qapp, db):
+    win = MainWindow(UIData(db))
+    win.navigate_to("portfolio")
+    page = win.pages["portfolio"]
+    page.tabs.setCurrentWidget(page.skills_tab)
+    tab = page.skills_tab
+    assert tab.table.rowCount() == 17 and tab.interest_list.count() == 16
+    tab.interest_name.setText("Uzay teknolojileri")
+    tab.add_interest()
+    assert tab.interest_list.count() == 17
+    tab.interest_name.setText("UZAY TEKNOLOJİLERİ")
+    tab.add_interest()
+    assert tab.interest_list.count() == 17 and "zaten" in tab.interest_status.text()
+    win.close()

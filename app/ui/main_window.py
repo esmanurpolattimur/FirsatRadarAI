@@ -112,7 +112,7 @@ class MainWindow(QMainWindow):
             d, "Takvim", "Son başvuru ve etkinlik tarihleri.", "Aşama 7",
             "Doğrulanmış tarihler takvim görünümünde gösterilecek."))
         self._add("applications", "Başvurularım", ApplicationsPage(d))
-        self._add("portfolio", "Projelerim", PortfolioPage(d))
+        self._add("portfolio", "Profil ve projeler", PortfolioPage(d))
         self._add("sources", "Kaynak yönetimi", SourcesPage(d))
         self._add("notifications", "Bildirimler", PlaceholderPage(
             d, "Bildirimler", "Bildirim geçmişi.", "Aşama 6",

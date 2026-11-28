@@ -53,4 +53,30 @@
   çubuğu simgesi henüz denenmedi.
 - Profil/proje düzenleme yok (Aşama 3).
 
-## Sıradaki: Aşama 3 — Kullanıcı profili ve proje portföyü (düzenleme)
+## Aşama 3 — Kullanıcı profili ve proje portföyü ✅
+
+**Yapılanlar**
+- `app/portfolio/`: profil, beceri, ilgi alanı ve proje yönetimi; arayüzden bağımsız iş
+  mantığı ve Türkçe hata mesajlı doğrulama (zorunlu alanlar, sınıf aralığı, e-posta, web
+  adresi, tekrarlı ad kontrolü). Değişiklikte `profile.changed` / `portfolio.changed`
+  olayları yayınlanır (Aşama 5'te eşleştirmeyi yeniden tetiklemek için).
+- “Profil ve projeler” ekranı üç sekme:
+  - **Profil:** akademik, kişisel (vatandaşlık, İngilizce seviyesi) ve hedef bilgileri.
+  - **Beceriler ve ilgi alanları:** beceri ekle/düzenle/sil, seviye, kanıt bağlantısı, son
+    güncelleme tarihi; ilgi alanı ekle/sil ve önem katsayısı (0,5–3).
+  - **Projeler:** plandaki bütün alanlar (problem, çözüm, teknolojiler, alanlar, aşama, takım,
+    danışman, GitHub, demo, sunum dosyası, hedef sektör, ticarileşme, fikrî mülkiyet). Eksik
+    alan uyarısı, kaydedilmemiş değişiklik uyarısı, silme onayı.
+- Açılır kutu ve sayı kutusu okları temaya uygun hale getirildi.
+- 14 yeni test; toplam 45 test geçiyor.
+
+**Testte bulunan ve düzeltilen hata**
+- Tekrar kontrolü Türkçe büyük “İ” harfini yanlış küçültüyordu (“TEKNOLOJİLERİ” ile
+  “teknolojileri” farklı sayılıyordu). Bütün ad karşılaştırmaları Türkçe uyumlu
+  normalizasyona geçirildi.
+
+**Bilinen kısıtlar**
+- Başlangıçtaki 7 projenin açıklama, problem, çözüm ve teknoloji bilgileri boş; doldurulması
+  Aşama 5'teki eşleştirme kalitesini doğrudan etkiler.
+
+## Sıradaki: Aşama 4 — Fırsat toplama motoru

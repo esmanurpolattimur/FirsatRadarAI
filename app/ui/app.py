@@ -8,10 +8,10 @@ from PySide6.QtWidgets import QApplication
 
 import config
 from app.core.application import AppContext
-from app.ui.components.icons import app_icon
+from app.ui.components.icons import app_icon, write_arrow_icons
 from app.ui.data import UIData
 from app.ui.main_window import MainWindow
-from app.ui.theme import STYLESHEET
+from app.ui.theme import build_stylesheet
 
 
 def create_qt_app(argv: list[str] | None = None) -> QApplication:
@@ -21,7 +21,8 @@ def create_qt_app(argv: list[str] | None = None) -> QApplication:
     app.setOrganizationName(config.APP_ID)
     app.setWindowIcon(app_icon())
     app.setStyle("Fusion")
-    app.setStyleSheet(STYLESHEET)
+    up, down = write_arrow_icons(config.CACHE_DIR / "ui")
+    app.setStyleSheet(build_stylesheet(up, down))
     # Tepsiye küçültülünce son pencere gizlense de uygulama kapanmasın.
     app.setQuitOnLastWindowClosed(False)
     return app

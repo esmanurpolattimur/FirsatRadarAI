@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPen, QPixmap, QConicalGradient
+from PySide6.QtGui import QBrush, QColor, QConicalGradient, QIcon, QPainter, QPen, QPixmap, QPolygonF
 
 from app.ui import theme as t
 
@@ -42,3 +44,23 @@ def app_icon() -> QIcon:
     for s in (16, 24, 32, 48, 64, 128, 256):
         icon.addPixmap(radar_pixmap(s))
     return icon
+
+
+def write_arrow_icons(target_dir: Path) -> tuple[str, str]:
+    """Açılır kutu ve sayı kutusu okları için küçük PNG'ler üretir (stil sayfası dosya yolu ister)."""
+    target_dir.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for name, pts in (("arrow_up.png", [(2, 11), (8, 5), (14, 11)]),
+                      ("arrow_down.png", [(2, 5), (8, 11), (14, 5)])):
+        pm = QPixmap(16, 16)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QPen(QColor(t.TEXT_MUTED), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                      Qt.PenJoinStyle.RoundJoin))
+        p.drawPolyline(QPolygonF([QPointF(x, y) for x, y in pts]))
+        p.end()
+        path = target_dir / name
+        pm.save(str(path))
+        paths.append(path.as_posix())
+    return paths[0], paths[1]

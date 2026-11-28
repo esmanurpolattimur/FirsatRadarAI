@@ -38,9 +38,9 @@ QLabel#StatLabel {{ color: {TEXT_MUTED}; font-size: 9pt; }}
 QLabel#Badge {{ border-radius: 9px; padding: 2px 8px; font-size: 8.5pt; font-weight: 600; }}
 QLabel#Notice {{ background: {SURFACE_2}; border: 1px solid {BORDER}; border-left: 3px solid {AMBER};
                  border-radius: 6px; padding: 8px 10px; color: {TEXT}; }}
-QLineEdit, QComboBox, QSpinBox, QTextEdit, QPlainTextEdit {{
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainTextEdit {{
     background: {SURFACE_2}; border: 1px solid {BORDER}; border-radius: 6px; padding: 6px 8px; }}
-QLineEdit:focus, QComboBox:focus, QTextEdit:focus {{ border-color: {PURPLE}; }}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QTextEdit:focus, QPlainTextEdit:focus {{ border-color: {PURPLE}; }}
 QComboBox QAbstractItemView {{ background: {SURFACE}; border: 1px solid {BORDER}; selection-background-color: {SURFACE_2}; }}
 QPushButton {{ background: {SURFACE_2}; border: 1px solid {BORDER}; border-radius: 6px; padding: 7px 14px; }}
 QPushButton:hover {{ border-color: {PURPLE}; }}
@@ -58,7 +58,20 @@ QScrollBar:horizontal {{ background: transparent; height: 10px; }}
 QScrollBar::handle:horizontal {{ background: {BORDER}; border-radius: 5px; min-width: 30px; }}
 QToolTip {{ background: {SURFACE_2}; color: {TEXT}; border: 1px solid {BORDER}; padding: 4px; }}
 QDialog {{ background: {BG}; }}
+QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{
+    background: {SURFACE}; border: none; width: 18px; }}
+QSpinBox::up-button:hover, QSpinBox::down-button:hover, QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {{
+    background: {BORDER}; }}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{ image: url(ARROW_UP); width: 8px; height: 8px; }}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{ image: url(ARROW_DOWN); width: 8px; height: 8px; }}
+QComboBox::drop-down {{ border: none; width: 22px; }}
+QComboBox::down-arrow {{ image: url(ARROW_DOWN); width: 10px; height: 10px; }}
 QTabWidget::pane {{ border: none; }}
 QTabBar::tab {{ background: transparent; color: {TEXT_MUTED}; padding: 8px 14px; border-bottom: 2px solid transparent; }}
 QTabBar::tab:selected {{ color: {TEXT}; border-bottom-color: {PURPLE}; }}
 """
+
+
+def build_stylesheet(arrow_up: str, arrow_down: str) -> str:
+    """Ok simgelerinin dosya yollarını stil sayfasına yerleştirir."""
+    return STYLESHEET.replace("ARROW_UP", arrow_up).replace("ARROW_DOWN", arrow_down)
