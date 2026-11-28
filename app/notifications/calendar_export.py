@@ -68,7 +68,9 @@ def write_ics(opportunity_id: int, title: str, deadline: date, url: str | None,
               description: str | None = None, directory: Path | None = None) -> Path:
     directory = directory or (config.EXPORTS_DIR / "calendar")
     directory.mkdir(parents=True, exist_ok=True)
-    slug = re.sub(r"[^a-z0-9]+", "-", title.lower())[:40].strip("-") or "firsat"
+    from app.processors.normalizer import normalize_text
+
+    slug = re.sub(r"[^a-z0-9]+", "-", normalize_text(title))[:40].strip("-") or "firsat"
     path = directory / f"{opportunity_id}-{slug}.ics"
     path.write_text(build_ics(f"opp-{opportunity_id}-{deadline:%Y%m%d}", title, deadline, url, description),
                     encoding="utf-8", newline="")

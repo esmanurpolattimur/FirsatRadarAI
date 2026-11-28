@@ -45,7 +45,7 @@ def test_opening_filter():
 
 
 def test_records_from_real_list_page():
-    recs = records_from_entries(parse_list((FIX / "tubitak_list.html").read_text()))
+    recs = records_from_entries(parse_list((FIX / "tubitak_list.html").read_text(encoding="utf-8")))
     assert recs and all(r.source_url.startswith("https://tubitak.gov.tr/") for r in recs)
     assert not any("Sonu" in r.program_name for r in recs)
     star = next(r for r in recs if r.program_key.startswith("tubitak-2247-c"))
@@ -188,7 +188,7 @@ def test_preparation_notification_once(db):
 
 
 def test_archive_collection_stops_incrementally():
-    page0 = (FIX / "tubitak_list.html").read_text()
+    page0 = (FIX / "tubitak_list.html").read_text(encoding="utf-8")
 
     class Client:
         def __init__(self):

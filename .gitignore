@@ -11,4 +11,4 @@ data/logs/*
 .env
 build/
 dist/
-*.spec
+

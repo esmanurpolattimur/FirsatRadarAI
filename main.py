@@ -116,9 +116,30 @@ def _notify(ctx, args) -> None:
     print(f"{nm.tick()} bildirim teslim edildi.")
 
 
+def _console_utf8() -> None:
+    """Windows konsolu (cp1254/cp857) Türkçe çıktıda UnicodeEncodeError vermesin; pencereli
+    paketlenmiş uygulamada konsol yoksa print çıktısı yok sayılır."""
+    import io
+    import os
+
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name)
+        if stream is None:
+            setattr(sys, name, io.TextIOWrapper(open(os.devnull, "wb"), encoding="utf-8"))
+        elif hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (ValueError, OSError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _console_utf8()
     parser = argparse.ArgumentParser(prog="firsatradar")
     parser.add_argument("--minimized", action="store_true", help="Pencere açmadan sistem tepsisinde başla")
+    parser.add_argument("--self-test", metavar="RAPOR.json",
+                        help="Kurulumu sına (pencere, veritabanı, bildirim, ağ) ve sonucu JSON olarak yaz")
+    parser.add_argument("--no-network", action="store_true", help="Öz testte ağ isteği yapma")
     sub = parser.add_subparsers(dest="cmd")
     sub.add_parser("summary")
     sub.add_parser("backup")
@@ -142,6 +163,11 @@ def main(argv: list[str] | None = None) -> int:
     nt.add_argument("--test", action="store_true", help="Deneme bildirimi gönder")
     nt.add_argument("--history", type=int, metavar="N", help="Son N bildirimi listele")
     args = parser.parse_args(argv)
+
+    if args.self_test:
+        from app.selftest import run_self_test
+
+        return run_self_test(args.self_test, network=not args.no_network)
 
     ctx = bootstrap()
     try:

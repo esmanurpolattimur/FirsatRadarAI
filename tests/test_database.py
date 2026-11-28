@@ -253,7 +253,7 @@ def test_backup_and_restore(db, tmp_path):
 
 def test_restore_rejects_invalid_file(db, tmp_path):
     bad = tmp_path / "bad.db"
-    bad.write_text("not a db")
+    bad.write_text("not a db", encoding="utf-8")
     with pytest.raises(ValueError):
         db.restore(bad)
 

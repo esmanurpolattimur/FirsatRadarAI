@@ -55,14 +55,9 @@ class _MainThreadNotifier(QObject):
 
 
 def run_gui(ctx: AppContext, minimized: bool = False) -> int:
-    if sys.platform == "win32":
-        # Görev çubuğunda Python yerine uygulamanın kendi simgesi görünsün.
-        try:
-            import ctypes
+    from app.core.windows_integration import register_app_id, set_process_app_id
 
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(config.APP_ID)
-        except Exception:  # noqa: BLE001
-            pass
+    set_process_app_id()  # görev çubuğunda uygulamanın kendi simgesi
     from app.collectors.source_manager import SourceManager
     from app.notifications.windows_toast import choose_notifier
     from app.scheduler.scheduler_manager import SchedulerManager
@@ -87,6 +82,7 @@ def run_gui(ctx: AppContext, minimized: bool = False) -> int:
     if ctx.notifications is not None:
         icon = config.CACHE_DIR / "ui" / "app_icon.png"
         app_icon().pixmap(256, 256).save(str(icon))
+        register_app_id(icon)  # Windows bildirimlerinde uygulama adı ve simgesi
         ctx.notifications.notifier = _MainThreadNotifier(
             choose_notifier(window.tray, on_click=window.show_opportunity_from_notification, icon_path=icon), ctx.db)
     if minimized and window.tray is not None:

@@ -1,0 +1,88 @@
+# Windows: testler + EXE paketleme + paketlenmiş uygulamanın gerçek Windows'ta öz testi.
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Testler (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Bağımlılıklar
+        run: python -m pip install -r requirements.txt
+      - name: Testler
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONUTF8: "0"   # Windows varsayılan kodlamasıyla (cp1254) çalıştığından emin ol
+        run: python -m pytest -q --cov=app --cov-report=term
+
+  build:
+    name: EXE paketi ve öz test
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write   # yalnızca sürüm etiketi atıldığında sürüm sayfası oluşturmak için
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Bağımlılıklar
+        run: python -m pip install -r requirements.txt "pyinstaller>=6.10"
+      - name: Simge ve sürüm bilgisi
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python tools/make_icon.py
+          python tools/write_version_info.py
+      - name: PyInstaller
+        run: pyinstaller --noconfirm packaging/firsatradar.spec
+      - name: Öz test — konsol sürümü (gerçek Windows masaüstü)
+        shell: pwsh
+        run: |
+          $exe = "dist\FirsatRadarAI\FirsatRadarAI-cli.exe"
+          & $exe --self-test selftest-cli.json
+          $code = $LASTEXITCODE
+          Get-Content selftest-cli.json -Encoding utf8
+          if ($code -ne 0) { throw "Konsol sürümü öz testi başarısız (çıkış kodu $code)" }
+      - name: Öz test — pencereli sürüm
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\FirsatRadarAI\FirsatRadarAI.exe" `
+                 -ArgumentList "--self-test", "$PWD\selftest-gui.json" -Wait -PassThru
+          Get-Content selftest-gui.json -Encoding utf8
+          if ($p.ExitCode -ne 0) { throw "Pencereli sürüm öz testi başarısız (çıkış kodu $($p.ExitCode))" }
+      - name: Zip
+        shell: pwsh
+        run: |
+          Copy-Item README.md, docs\KURULUM_WINDOWS.md dist\FirsatRadarAI\
+          Compress-Archive -Path dist\FirsatRadarAI -DestinationPath FirsatRadarAI-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FirsatRadarAI-windows
+          path: |
+            FirsatRadarAI-windows.zip
+            selftest-*.json
+          retention-days: 30
+      - name: Sürüm sayfası (yalnızca v* etiketinde)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: FirsatRadarAI-windows.zip
+          generate_release_notes: true

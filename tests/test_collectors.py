@@ -51,7 +51,7 @@ class FakeClient:
 # --------------------------------------------------------------------------- #
 
 def test_devpost_parse_real_page():
-    client = FakeClient({"https://devpost.com/api/hackathons": (FIX / "devpost_page1.json").read_text()})
+    client = FakeClient({"https://devpost.com/api/hackathons": (FIX / "devpost_page1.json").read_text(encoding="utf-8")})
     col = DevpostCollector(client)
     col.max_pages = 1
     result = col.collect()
@@ -74,7 +74,7 @@ def test_devpost_skips_invite_only_and_missing():
 
 
 def test_devpost_stops_at_total_count():
-    page = json.loads((FIX / "devpost_page1.json").read_text())
+    page = json.loads((FIX / "devpost_page1.json").read_text(encoding="utf-8"))
     page["meta"]["total_count"] = 9
     client = FakeClient({"https://devpost.com/api/hackathons": json.dumps(page)})
     DevpostCollector(client).collect()
@@ -86,7 +86,7 @@ def test_devpost_stops_at_total_count():
 # --------------------------------------------------------------------------- #
 
 def _tubitak_client():
-    routes = {"https://tubitak.gov.tr/tr/duyuru": (FIX / "tubitak_list.html").read_text()}
+    routes = {"https://tubitak.gov.tr/tr/duyuru": (FIX / "tubitak_list.html").read_text(encoding="utf-8")}
     return FakeClient(routes)
 
 
@@ -99,7 +99,7 @@ def test_tubitak_relevance_filter():
 def test_tubitak_detail_single_deadline():
     entry = {"title": "4004-Doğa Eğitimi ve Bilim Okulları Destekleme Programı’nın 20. Dönem Çağrısı Yayınlandı",
              "url": "https://tubitak.gov.tr/tr/duyuru/4004", "published": "2026-11-13", "summary": "Özet"}
-    item = TubitakCollector(_tubitak_client()).build(entry, (FIX / "tubitak_detail_4004.html").read_text())
+    item = TubitakCollector(_tubitak_client()).build(entry, (FIX / "tubitak_detail_4004.html").read_text(encoding="utf-8"))
     assert item.category == OpportunityCategory.RESEARCH_GRANT
     dl = next(d for d in item.dates if d.date_type == DateType.APPLICATION_DEADLINE)
     assert dl.value == date(2026, 12, 14) and dl.is_official
@@ -110,7 +110,7 @@ def test_tubitak_detail_single_deadline():
 def test_tubitak_detail_multiple_deadlines_not_guessed():
     entry = {"title": "FutureFoodS 2026 Uluslararası Ortak Çağrısı Açıldı",
              "url": "https://tubitak.gov.tr/tr/duyuru/ff", "published": "2026-11-27", "summary": "Özet"}
-    item = TubitakCollector(_tubitak_client()).build(entry, (FIX / "tubitak_detail_futurefoods.html").read_text())
+    item = TubitakCollector(_tubitak_client()).build(entry, (FIX / "tubitak_detail_futurefoods.html").read_text(encoding="utf-8"))
     assert not any(d.date_type == DateType.APPLICATION_DEADLINE for d in item.dates)
     assert item.status == OpportunityStatus.ANNOUNCED
     assert "birden fazla son başvuru" in item.description and "13.01.2027" in item.description
@@ -137,7 +137,7 @@ def test_tubitak_empty_list_is_failure():
 # --------------------------------------------------------------------------- #
 
 def test_teknofest_parse_real_list():
-    client = FakeClient({"https://www.teknofest.org/tr/yarismalar/": (FIX / "teknofest_list.html").read_text()})
+    client = FakeClient({"https://www.teknofest.org/tr/yarismalar/": (FIX / "teknofest_list.html").read_text(encoding="utf-8")})
     result = TeknofestCollector(client).collect()
     assert len(result.items) == 8 and not result.errors
     item = result.items[0]

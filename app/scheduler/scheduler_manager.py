@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.interval import IntervalTrigger
 
 from app.collectors.source_manager import SourceManager
 from app.core.logger import get_logger
@@ -33,14 +34,16 @@ class SchedulerManager:
         if self.scheduler.running:
             return
         first = datetime.now(timezone.utc) + timedelta(seconds=FIRST_CHECK_DELAY_SECONDS)
-        self.scheduler.add_job(self.check_due_sources, "interval", minutes=CHECK_INTERVAL_MINUTES,
+        # Tetikleyici nesne olarak verilir: adla verilen tetikleyiciler paket meta verisinden (entry point)
+        # çözülür ve PyInstaller ile paketlenmiş EXE'de bulunamayabilir.
+        self.scheduler.add_job(self.check_due_sources, IntervalTrigger(minutes=CHECK_INTERVAL_MINUTES),
                                next_run_time=first, id="scan_due_sources", replace_existing=True)
         if self.notifications is not None:
-            self.scheduler.add_job(self.notification_tick, "interval", minutes=1,
+            self.scheduler.add_job(self.notification_tick, IntervalTrigger(minutes=1),
                                    next_run_time=datetime.now(timezone.utc) + timedelta(seconds=10),
                                    id="notifications", replace_existing=True)
         if self.predictions is not None:
-            self.scheduler.add_job(self.prediction_refresh, "interval", hours=6,
+            self.scheduler.add_job(self.prediction_refresh, IntervalTrigger(hours=6),
                                    next_run_time=datetime.now(timezone.utc) + timedelta(minutes=2),
                                    id="predictions", replace_existing=True)
         self.scheduler.start()

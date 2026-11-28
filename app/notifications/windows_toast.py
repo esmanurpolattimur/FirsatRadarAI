@@ -85,7 +85,8 @@ class WindowsToastNotifier:
         self.icon = str(icon_path) if icon_path and icon_path.exists() else ""
 
     def show(self, toast: Toast) -> None:
-        n = self._Notification(app_id=config.APP_NAME, title=toast.title, msg=toast.body, icon=self.icon,
+        # app_id, kayıt defterine yazılan AppUserModelID ile aynı olmalı (bkz. core/windows_integration.py).
+        n = self._Notification(app_id=config.APP_ID, title=toast.title, msg=toast.body, icon=self.icon,
                                duration="long" if toast.priority in ("critical", "high") else "short")
         if toast.url:
             n.add_actions(label="İlanı Gör", launch=toast.url)
