@@ -14,6 +14,8 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = Path(__file__).resolve().parents[1]
+if hasattr(sys.stdout, "reconfigure"):  # Windows konsolu (cp1252) Türkçe karakterleri yazamaz
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, str(ROOT))
 
 from PySide6.QtCore import QBuffer, QIODevice  # noqa: E402

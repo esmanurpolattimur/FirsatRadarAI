@@ -4,6 +4,8 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+if hasattr(sys.stdout, "reconfigure"):  # Windows konsolu (cp1252) Türkçe karakterleri yazamaz
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, str(ROOT))
 import config  # noqa: E402
 
