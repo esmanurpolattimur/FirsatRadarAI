@@ -23,14 +23,18 @@ from app.ui.pages.opportunity_detail import OpportunityDetailDialog
 from app.ui.pages.portfolio import PortfolioPage
 from app.ui.pages.settings_page import SettingsPage
 from app.ui.pages.sources import SourcesPage
+from app.ui.workers import EventBridge
 
 log = get_logger("ui")
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, data: UIData) -> None:
+    def __init__(self, data: UIData, source_manager=None) -> None:
         super().__init__()
         self.data = data
+        self.source_manager = source_manager
+        self.bridge = EventBridge()
+        self.bridge.scan_finished.connect(self._on_scan_finished)
         self._really_quit = False
         self._tray_hint_shown = False
         self.setWindowTitle(config.APP_NAME)
@@ -71,6 +75,7 @@ class MainWindow(QMainWindow):
         cl.addWidget(self.stack, 1)
         self.setCentralWidget(central)
 
+        self.statusBar().setStyleSheet("QStatusBar { color: #8b95b2; }")
         self.nav.currentRowChanged.connect(self._on_nav)
         self.nav.setCurrentRow(0)
         self._setup_tray()
@@ -113,7 +118,7 @@ class MainWindow(QMainWindow):
             "Doğrulanmış tarihler takvim görünümünde gösterilecek."))
         self._add("applications", "Başvurularım", ApplicationsPage(d))
         self._add("portfolio", "Profil ve projeler", PortfolioPage(d))
-        self._add("sources", "Kaynak yönetimi", SourcesPage(d))
+        self._add("sources", "Kaynak yönetimi", SourcesPage(d, self.source_manager))
         self._add("notifications", "Bildirimler", PlaceholderPage(
             d, "Bildirimler", "Bildirim geçmişi.", "Aşama 6",
             "Windows masaüstü bildirimleri ve geçmişi burada görünecek."))
@@ -127,6 +132,16 @@ class MainWindow(QMainWindow):
                 page.refresh()
             except Exception:
                 log.exception("Sayfa yenilenemedi: %s", type(page).__name__)
+
+    def _on_scan_finished(self, summary) -> None:
+        self.statusBar().showMessage(summary.message, 15000)
+        page = self.stack.currentWidget()
+        # Kullanıcı formda düzenleme yaparken sayfayı yenileme.
+        if page is not self.pages.get("portfolio") and hasattr(page, "refresh"):
+            try:
+                page.refresh()
+            except Exception:
+                log.exception("Sayfa yenilenemedi")
 
     def navigate_to(self, key: str) -> None:
         keys = list(self.pages)
@@ -189,4 +204,5 @@ class MainWindow(QMainWindow):
             return
         if self.tray is not None:
             self.tray.hide()
+        self.bridge.close()
         event.accept()

@@ -141,3 +141,35 @@ def test_skills_tab_add_interest(qapp, db):
     tab.add_interest()
     assert tab.interest_list.count() == 17 and "zaten" in tab.interest_status.text()
     win.close()
+
+
+def test_sources_page_scan_button_runs_in_background(qapp, db):
+    from datetime import date as _date
+
+    from app.collectors.base_collector import BaseCollector, CollectResult
+    from app.collectors.source_manager import SourceManager
+    from app.database.dto import OpportunityData
+
+    class Stub(BaseCollector):
+        key = "tubitak"
+
+        def collect(self):
+            return CollectResult(items=[OpportunityData(title="Test çağrısı", source_url="https://tubitak.gov.tr/t",
+                                                        organization="TÜBİTAK", is_official_source=True)])
+
+    with db.session() as s:
+        from app.database.repository import SourceRepository
+        for src in SourceRepository(s).list():
+            src.integration_verified = src.key == "tubitak"
+    sm = SourceManager(db, client=object(), collectors={"tubitak": Stub}, today=lambda: _date(2026, 11, 28))
+    win = MainWindow(UIData(db), sm)
+    win.navigate_to("sources")
+    page = win.pages["sources"]
+    page._scan_all()
+    page._thread.wait(10000)
+    for _ in range(5):
+        qapp.processEvents()
+    assert "1 yeni" in page.status.text()
+    assert page.scan_all.isEnabled()
+    assert "1 yeni" in win.statusBar().currentMessage()
+    win.close()

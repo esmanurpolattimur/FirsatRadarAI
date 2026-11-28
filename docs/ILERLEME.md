@@ -79,4 +79,55 @@
 - Başlangıçtaki 7 projenin açıklama, problem, çözüm ve teknoloji bilgileri boş; doldurulması
   Aşama 5'teki eşleştirme kalitesini doğrudan etkiler.
 
-## Sıradaki: Aşama 4 — Fırsat toplama motoru
+## Aşama 4 — Fırsat toplama motoru ✅
+
+**Yapılanlar**
+- `PoliteHttpClient`: robots.txt kontrolü (4xx → serbest, 5xx/erişilemez → yasak), alan adı
+  başına hız sınırı, 429/5xx/bağlantı hatalarında üstel geri çekilme ve `Retry-After`,
+  5 MB yanıt sınırı. 401/403 ve CAPTCHA sayfaları **aşılmaz**, ayrı hata olarak raporlanır.
+- İşlem hattı: HTML → güvenli düz metin, Türkçe/İngilizce tarih çıkarımı (kanıt parçasıyla),
+  kural tabanlı sınıflandırma, tutarlılık kontrolü (3 yıldan uzak tarihler atılır, ters
+  başlangıç/bitiş şüpheli işaretlenir), tekrarsız kayıt.
+- Gerçek veriyle test edilmiş 3 adaptör + elle bağlantı ekleme:
+
+  | Kaynak | Yöntem | İlk taramada |
+  |---|---|---|
+  | Devpost | Herkese açık JSON servisi | 140 hackathon (tarih, ödül, konum) |
+  | TÜBİTAK | Duyuru listesi + detay sayfaları | 29 çağrı/burs duyurusu |
+  | TEKNOFEST | Yarışma listesi | 61 yarışma (2026 sezonu, hepsi kapalı) |
+  | Elle bağlantı | Sayfa başlığı/açıklaması/tarihleri | — |
+
+- Kaynak yöneticisi: tarama geçmişi (`scan_runs`), kaynak sağlığı (art arda hata sayısı,
+  son hata), başarısız/kısmi tarama ayrımı, yeni/güncellenen ilan olayları.
+- Zamanlayıcı (APScheduler): 15 dakikada bir vadesi gelen kaynakları tarar. Vade
+  veritabanındaki son başarılı taramadan hesaplandığı için yeniden başlatmada kaybolmaz.
+- Arayüz: Kaynak yönetiminde “Tüm kaynakları tara”, “Seçili kaynağı tara”, “Bağlantı ekle”
+  (arka planda, pencere donmadan); tarama bitince durum çubuğunda özet.
+- Komut satırı: `python main.py scan [kaynak]`, `scan --due`, `add-link URL`.
+- 53 yeni test (gerçek yanıtlardan küçültülmüş örneklerle, ağsız); toplam 98 test geçiyor.
+
+**Gerçek veriyle testte bulunan ve düzeltilen hatalar**
+1. TÜBİTAK çağrı takvimleri tablo halinde; düz metne çevrilince birden çok dönemin tarihleri
+   yan yana geliyor. En erken tarih seçildiği için **açık çağrılar (ör. 2209-A) kapanmış
+   görünüyordu.** Artık birden fazla farklı son tarih varsa tarih seçilmiyor; ilan “Duyuruldu”
+   kalıyor ve açıklamada “birden fazla tarih geçiyor, resmî sayfadan kontrol edin” notu var.
+2. Devpost'taki kayıtlı katılımcı sayısı her taramada değiştiği için 140 ilanın tamamı her
+   seferinde “güncellendi” sayılıyordu (gereksiz bildirim riski). Bu alan artık saklanmıyor.
+3. Tarihten hesaplanan “Kapanmak üzere” durumu her taramada kaynağın “açık” etiketiyle geri
+   çevriliyordu. Hesaplanan durumlar artık kaynak etiketiyle ezilmiyor. Tekrar taramada
+   güncelleme sayısı 0.
+4. Uzun kaynak adresleri fırsat detay penceresini yatayda taşırıyordu; bağlantılar kısaltıldı.
+
+**Bilinen kısıtlar**
+- Adaptörü henüz olmayan kaynaklar (Bekliyor): KOSGEB (liste JavaScript ile yükleniyor),
+  Kapsül (bu ortamdan yanıt vermedi), EURAXESS, Erasmus+, F6S, MLH, Startup Centrum, T3 Vakfı,
+  Techcareer, Toptalent, Youthall. LinkedIn ve Kariyer.net kullanım koşulları nedeniyle pasif.
+  Bu kaynaklardaki ilanlar “Bağlantı ekle” ile eklenebilir.
+- TEKNOFEST başvuru tarihleri sitede görsel olarak yayınlandığı için tarih çıkarılmıyor;
+  yalnızca durum etiketi kullanılıyor.
+- TÜBİTAK duyurularının bir kısmında (çok dönemli takvimler) son tarih otomatik belirlenemiyor.
+- Benzer başlıklı farklı duyurular (ör. “… Çağrısı Açıldı” ve “… Süresi Uzatıldı”) şimdilik
+  ayrı kayıt; metin benzerliğiyle birleştirme Aşama 5'te.
+- Tarama ve zamanlayıcı Linux'ta test edildi; Windows'ta arka plan davranışı henüz denenmedi.
+
+## Sıradaki: Aşama 5 — AI analiz ve eşleştirme

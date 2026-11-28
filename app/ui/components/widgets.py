@@ -83,11 +83,25 @@ class LinkLabel(QLabel):
     """Tıklanınca bağlantıyı varsayılan tarayıcıda açar."""
 
     def __init__(self, url: str, text: str | None = None) -> None:
-        super().__init__(f'<a style="color:{t.BLUE}; text-decoration:none" href="{url}">{text or url}</a>')
+        import html as _html
+
+        label = _html.escape(text or short_url(url))
+        super().__init__(f'<a style="color:{t.BLUE}; text-decoration:none" href="{_html.escape(url, quote=True)}">'
+                         f'{label}</a>')
+        self.setWordWrap(True)
         self.setTextFormat(Qt.TextFormat.RichText)
         self.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
         self.setOpenExternalLinks(True)
         self.setToolTip(url)
+
+
+def short_url(url: str, limit: int = 70) -> str:
+    """Uzun adresleri arayüzde taşmayacak biçimde kısaltır (tam adres ipucunda görünür)."""
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(url)
+    text = parts.netloc.removeprefix("www.") + parts.path
+    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 class ClickableRow(QFrame):
@@ -124,6 +138,7 @@ def page_header(title: str, subtitle: str | None = None) -> QWidget:
 def scroll_page(content: QWidget) -> QScrollArea:
     area = QScrollArea()
     area.setWidgetResizable(True)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     area.setFrameShape(QFrame.Shape.NoFrame)
     area.setWidget(content)
     return area

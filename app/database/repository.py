@@ -158,6 +158,19 @@ class OpportunityRepository:
     def _should_update_status(opp: Opportunity, data: OpportunityData) -> bool:
         if data.status in (opp.status, OpportunityStatus.UNKNOWN):
             return False
+        # "Kapanmak üzere", tarihten hesaplanan bir "açık" alt durumudur; kaynak "açık" dediğinde
+        # geri çevrilmez (aksi halde her tarama durumu gidip getirir).
+        if opp.status == OpportunityStatus.CLOSING_SOON and data.status == OpportunityStatus.OPEN:
+            return False
+        # Başvuru başlangıcı geldiyse kaynağın gecikmiş "yakında" etiketi tarihten hesaplanan durumu ezmez.
+        start = opp.current_date(DateType.APPLICATION_START)
+        if (data.status == OpportunityStatus.UPCOMING and start is not None
+                and start.value <= utcnow().date() and opp.status != OpportunityStatus.UNKNOWN):
+            return False
+        # Son tarihi geçmiş ilan, kaynak sayfası henüz güncellenmediği için yeniden açılmaz.
+        if (opp.status == OpportunityStatus.CLOSED and data.status == OpportunityStatus.OPEN
+                and opp.deadline is not None and opp.deadline < utcnow().date()):
+            return False
         # Resmî olmayan kaynak, resmî olarak kapanmış/iptal edilmiş ilanı yeniden açamaz.
         if opp.status in _TERMINAL_STATUSES and not data.is_official_source:
             return False
@@ -284,6 +297,8 @@ class OpportunityRepository:
             new = opp.status
             if deadline is not None and deadline < today:
                 new = OpportunityStatus.CLOSED
+            elif opp.status == OpportunityStatus.UPCOMING and start is None:
+                pass  # kaynak "henüz açılmadı" diyor ve başlangıç bilinmiyor: tahmin etme
             elif deadline is not None and (deadline - today).days <= closing_soon_days and (
                     start is None or start.value <= today):
                 new = OpportunityStatus.CLOSING_SOON

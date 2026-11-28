@@ -147,7 +147,7 @@ class OpportunitiesPage(Page):
         hh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for c in range(1, len(COLUMNS)):
             hh.setSectionResizeMode(c, QHeaderView.ResizeMode.Interactive)
-        for c, w in {1: 140, 2: 145, 3: 115, 4: 115, 5: 80, 6: 110, 7: 60}.items():
+        for c, w in {1: 130, 2: 140, 3: 110, 4: 130, 5: 80, 6: 115, 7: 60}.items():
             self.table.setColumnWidth(c, w)
         hh.setMinimumSectionSize(60)
         self.table.doubleClicked.connect(self._open)

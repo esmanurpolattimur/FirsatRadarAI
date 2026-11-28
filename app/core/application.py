@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import config
 from app.core.logger import get_logger, setup_logging
 from app.database.connection import Database
-from app.seed.initial_data import seed_initial_data
+from app.seed.initial_data import seed_initial_data, sync_sources
 
 log = get_logger("application")
 
@@ -28,5 +28,14 @@ def bootstrap(database_url: str | None = None, seed: bool = True) -> AppContext:
     if seed:
         with db.session() as s:
             seed_initial_data(s)
+            sync_sources(s)
+        # Adaptörü olan kaynaklar "doğrulanmış" görünür; ağ isteği yapılmaz.
+        from app.collectors.registry import COLLECTORS
+        from app.database.repository import SourceRepository
+
+        with db.session() as s:
+            for src in SourceRepository(s).list():
+                if src.key != "manual":
+                    src.integration_verified = src.key in COLLECTORS
     log.info("%s %s başlatıldı. Veri klasörü: %s", config.APP_NAME, config.APP_VERSION, config.DATA_DIR)
     return AppContext(db=db)

@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
 
 from app.ui import labels as L
 from app.ui import theme as t
-from app.ui.components.widgets import Badge, Card, LinkLabel, Notice, scroll_page
+from app.ui.components.widgets import Badge, Card, LinkLabel, Notice, scroll_page, short_url
 from app.ui.data import OpportunityRow
 
 
@@ -97,7 +97,7 @@ class OpportunityDetailDialog(QDialog):
         if row.official_url:
             links.body.addWidget(LinkLabel(row.official_url, "Resmî ilan ↗"))
         for url, official in row.source_urls:
-            links.body.addWidget(LinkLabel(url, f"{'Resmî kaynak' if official else 'Kaynak'}: {url}"))
+            links.body.addWidget(LinkLabel(url, f"{'Resmî kaynak' if official else 'Kaynak'}: {short_url(url)} ↗"))
         lay.addWidget(links)
 
         match = Card("Uygunluk")

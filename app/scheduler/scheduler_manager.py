@@ -1,0 +1,48 @@
+"""Arka plan zamanlayıcısı (APScheduler).
+
+Zamanlama durumu veritabanında tutulur: bir kaynağın taranma zamanı
+`sources.last_success_at + scan_interval_hours` ile hesaplanır. Bu yüzden
+uygulama yeniden başlatıldığında zamanlanmış taramalar kaybolmaz; kaçırılan
+taramalar ilk kontrolde yapılır.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from apscheduler.schedulers.background import BackgroundScheduler
+
+from app.collectors.source_manager import SourceManager
+from app.core.logger import get_logger
+
+log = get_logger("scheduler")
+
+CHECK_INTERVAL_MINUTES = 15
+FIRST_CHECK_DELAY_SECONDS = 30
+
+
+class SchedulerManager:
+    def __init__(self, source_manager: SourceManager) -> None:
+        self.sources = source_manager
+        self.scheduler = BackgroundScheduler(timezone="UTC", job_defaults={"coalesce": True, "max_instances": 1,
+                                                                           "misfire_grace_time": 3600})
+
+    def start(self) -> None:
+        if self.scheduler.running:
+            return
+        first = datetime.now(timezone.utc) + timedelta(seconds=FIRST_CHECK_DELAY_SECONDS)
+        self.scheduler.add_job(self.check_due_sources, "interval", minutes=CHECK_INTERVAL_MINUTES,
+                               next_run_time=first, id="scan_due_sources", replace_existing=True)
+        self.scheduler.start()
+        log.info("Zamanlayıcı başladı: %d dakikada bir vadesi gelen kaynaklar taranacak.", CHECK_INTERVAL_MINUTES)
+
+    def check_due_sources(self) -> None:
+        try:
+            for summary in self.sources.run_due():
+                log.info("Zamanlanmış tarama: %s", summary.message)
+        except Exception:  # noqa: BLE001 - zamanlayıcı iş parçacığı ölmemeli
+            log.exception("Zamanlanmış tarama hatası")
+
+    def shutdown(self) -> None:
+        if self.scheduler.running:
+            self.scheduler.shutdown(wait=False)

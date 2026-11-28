@@ -1,7 +1,7 @@
 # Aşama 1 - altyapı ve veritabanı
 SQLAlchemy>=2.0,<3
 tzdata>=2024.1
-# Sonraki aşamalarda kullanılacak (kurulu, henüz kullanılmıyor)
+# Arayüz, zamanlayıcı ve veri toplama
 PySide6>=6.7
 APScheduler>=3.10,<4
 requests>=2.32

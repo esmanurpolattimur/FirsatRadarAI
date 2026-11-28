@@ -271,3 +271,30 @@ def test_same_url_similar_title_merges(session):
     a = repo.upsert(_opp(title="Yapay Zekâ Proje Yarışması", organization="TÜBİTAK")).opportunity
     b = repo.upsert(_opp(title="Yapay Zeka Proje Yarışmaları", organization="TÜBİTAK BİDEB")).opportunity
     assert a.id == b.id
+
+
+def test_rescan_does_not_flip_computed_statuses(session):
+    repo = OpportunityRepository(session)
+    today = date(2026, 11, 28)
+    soon = [DateEvidence(DateType.APPLICATION_DEADLINE, today + timedelta(days=2), True)]
+    repo.upsert(_opp(title="Yakında kapanan", dates=soon))
+    repo.refresh_statuses(today)
+    again = repo.upsert(_opp(title="Yakında kapanan", dates=soon))
+    assert again.opportunity.status == OpportunityStatus.CLOSING_SOON and not again.updated
+
+    past = [DateEvidence(DateType.APPLICATION_DEADLINE, date(2020, 1, 1), True)]
+    repo.upsert(_opp(title="Geçmiş", period="2020", dates=past))
+    repo.refresh_statuses(today)
+    r = repo.upsert(_opp(title="Geçmiş", period="2020", dates=past))
+    assert r.opportunity.status == OpportunityStatus.CLOSED
+
+
+def test_upcoming_without_start_not_reopened(session):
+    repo = OpportunityRepository(session)
+    today = date(2026, 11, 28)
+    o = repo.upsert(_opp(title="Yakında", status=OpportunityStatus.UPCOMING,
+                         dates=[DateEvidence(DateType.APPLICATION_DEADLINE, today, True)])).opportunity
+    repo.refresh_statuses(today)
+    assert o.status == OpportunityStatus.UPCOMING
+    repo.refresh_statuses(today + timedelta(days=1))
+    assert o.status == OpportunityStatus.CLOSED

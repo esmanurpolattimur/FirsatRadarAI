@@ -37,9 +37,18 @@ def run_gui(ctx: AppContext) -> int:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(config.APP_ID)
         except Exception:  # noqa: BLE001
             pass
+    from app.collectors.source_manager import SourceManager
+    from app.scheduler.scheduler_manager import SchedulerManager
+
     app = create_qt_app()
-    window = MainWindow(UIData(ctx.db))
+    source_manager = SourceManager(ctx.db)
+    scheduler = SchedulerManager(source_manager)
+    window = MainWindow(UIData(ctx.db), source_manager)
     window.show()
     if window.tray is None:
         app.setQuitOnLastWindowClosed(True)
-    return app.exec()
+    scheduler.start()
+    try:
+        return app.exec()
+    finally:
+        scheduler.shutdown()

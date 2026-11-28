@@ -7,9 +7,9 @@ puanlayan ve Windows bildirimi gönderen kişisel masaüstü asistanı.
 Ürün gereksinimleri: [docs/PROJE_PLANI.md](docs/PROJE_PLANI.md) ·
 Geliştirme durumu: [docs/ILERLEME.md](docs/ILERLEME.md)
 
-> **Durum:** Aşama 1 (altyapı, veritabanı), Aşama 2 (masaüstü arayüzü) ve
-> Aşama 3 (profil ve proje portföyü) tamamlandı. Veri toplama, eşleştirme ve
-> bildirimler henüz yok.
+> **Durum:** Aşama 1–4 tamamlandı: altyapı ve veritabanı, masaüstü arayüzü,
+> profil ve proje portföyü, fırsat toplama (Devpost, TÜBİTAK, TEKNOFEST + elle
+> bağlantı). Uygunluk puanlama ve bildirimler henüz yok.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -29,6 +29,8 @@ python main.py
 
 ```powershell
 python main.py summary           # komut satırında özet
+python main.py scan              # hazır kaynakları tara (scan tubitak: tek kaynak)
+python main.py add-link URL      # bir ilan bağlantısını elle ekle
 python main.py demo              # arayüzü denemek için DEMO kayıt ekler (--remove ile siler)
 python main.py backup            # data/backups altına yedek alır
 python main.py restore DOSYA.db  # önce mevcut veritabanını yedekler, sonra geri yükler
@@ -45,8 +47,10 @@ değişkenlerinden okunur.
 main.py, config.py
 app/core/        önyükleme, loglama, olay yolu
 app/database/    modeller, bağlantı/yedekleme, repository, DTO, geçişler
-app/processors/  metin/URL normalizasyonu, tekrar anahtarı
+app/processors/  temizleme, Türkçe tarih çıkarımı, sınıflandırma, doğrulama, normalizasyon
 app/seed/        başlangıç profili, projeler, kaynak listesi, demo veri
+app/collectors/  kaynak adaptörleri, kurallara uyan HTTP istemcisi, tarama yöneticisi
+app/scheduler/   arka plan zamanlayıcısı
 app/portfolio/   profil, beceri, ilgi alanı ve proje yönetimi + doğrulama
 app/ui/          PySide6 arayüzü: tema, bileşenler, ekranlar, veri katmanı
 tests/           pytest testleri
@@ -64,3 +68,6 @@ docs/            proje planı ve ilerleme raporu
 - Tahminler ayrı `predictions` tablosundadır ve resmî tarih olarak gösterilmez.
 - "Başvuru yapıldı" durumu yalnızca kullanıcı onayıyla kaydedilir.
 - Örnek veriler `is_demo` ile işaretlenir.
+- Veri toplarken robots.txt kurallarına ve hız sınırlarına uyulur; CAPTCHA, oturum
+  duvarı veya erişim engelleri aşılmaya çalışılmaz.
+- Bir metinde birden fazla olası son tarih varsa tarih tahmin edilmez.

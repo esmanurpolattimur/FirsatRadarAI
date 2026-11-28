@@ -96,7 +96,7 @@ SOURCES = [
          access_method=AccessMethod.MANUAL, trust_level=TrustLevel.TRUSTED, scan_interval_hours=12,
          is_active=False,
          terms_note="Kullanım koşulları ve robots.txt entegrasyon öncesinde kontrol edilmeli."),
-    dict(key="toptalent", name="Toptalent", url="https://www.toptalent.co/",
+    dict(key="toptalent", name="Toptalent", url="https://toptalent.co/",
          purpose="Yetenek ve staj programları", categories=["internship"],
          access_method=AccessMethod.OFFICIAL_PAGE, trust_level=TrustLevel.TRUSTED, scan_interval_hours=12),
     dict(key="techcareer", name="Techcareer.net", url="https://www.techcareer.net/",
@@ -111,7 +111,7 @@ SOURCES = [
     dict(key="devpost", name="Devpost", url="https://devpost.com/",
          purpose="Hackathonlar", categories=["competition"],
          access_method=AccessMethod.API, trust_level=TrustLevel.TRUSTED, scan_interval_hours=12),
-    dict(key="mlh", name="Major League Hacking", url="https://mlh.io/",
+    dict(key="mlh", name="Major League Hacking", url="https://www.mlh.com/",
          purpose="Uluslararası hackathonlar", categories=["competition"],
          access_method=AccessMethod.OFFICIAL_PAGE, trust_level=TrustLevel.TRUSTED, scan_interval_hours=12),
     dict(key="erasmus", name="Erasmus+", url="https://erasmus-plus.ec.europa.eu/",
@@ -143,3 +143,27 @@ def seed_initial_data(session: Session) -> bool:
     log.info("Başlangıç verisi eklendi: %d beceri, %d ilgi alanı, %d proje, %d kaynak.",
              len(SKILLS), len(INTERESTS), len(PROJECTS), len(SOURCES))
     return True
+
+
+_DEFINITION_FIELDS = ("name", "url", "purpose", "categories", "access_method", "trust_level", "terms_note")
+
+
+def sync_sources(session: Session) -> int:
+    """Kaynak tanımlarını günceller (adres değişikliği vb.), eksik kaynakları ekler.
+
+    Kullanıcının değiştirebildiği alanlara (aktiflik, tarama sıklığı) dokunmaz.
+    Değişen/eklenen kaynak sayısını döner.
+    """
+    existing = {s.key: s for s in session.scalars(select(Source))}
+    changed = 0
+    for definition in SOURCES:
+        src = existing.get(definition["key"])
+        if src is None:
+            session.add(Source(**definition))
+            changed += 1
+            continue
+        for f in _DEFINITION_FIELDS:
+            if f in definition and getattr(src, f) != definition[f]:
+                setattr(src, f, definition[f])
+                changed += 1
+    return changed

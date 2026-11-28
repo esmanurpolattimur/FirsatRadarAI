@@ -194,7 +194,7 @@ class UIData:
             rows = [self._to_row(o) for o in all_opps]
             upcoming = [self._to_row(o) for o, _ in opp_repo.upcoming_deadlines(today, within_days=30)]
             app_counts = dict(s.execute(select(Application.status, func.count()).group_by(Application.status)).all())
-            sources = src_repo.list()
+            sources = [x for x in src_repo.list() if x.key != "manual"]
             last_scan = s.scalar(select(func.max(ScanRun.finished_at)))
             return DashboardData(
                 today=today,
