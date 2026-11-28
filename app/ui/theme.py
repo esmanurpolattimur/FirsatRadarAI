@@ -44,6 +44,9 @@ QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QTextEdi
 QComboBox QAbstractItemView {{ background: {SURFACE}; border: 1px solid {BORDER}; selection-background-color: {SURFACE_2}; }}
 QPushButton {{ background: {SURFACE_2}; border: 1px solid {BORDER}; border-radius: 6px; padding: 7px 14px; }}
 QPushButton:hover {{ border-color: {PURPLE}; }}
+QToolButton {{ background: {SURFACE_2}; border: 1px solid {BORDER}; border-radius: 5px; padding: 3px 7px;
+               color: {TEXT_MUTED}; }}
+QToolButton:hover {{ border-color: {PURPLE}; color: {TEXT}; }}
 QPushButton#Primary {{ background: {PURPLE}; border-color: {PURPLE}; font-weight: 600; }}
 QPushButton#Primary:hover {{ background: #7c4ef0; }}
 QTableView {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 8px; gridline-color: {BORDER};

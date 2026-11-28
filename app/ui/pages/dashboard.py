@@ -14,6 +14,7 @@ from app.ui.data import DashboardData, OpportunityRow, UIData
 class DashboardPage(QWidget):
     open_opportunity = Signal(int)
     navigate = Signal(str)
+    open_application = Signal(int)
 
     def __init__(self, data: UIData) -> None:
         super().__init__()
@@ -60,6 +61,7 @@ class DashboardPage(QWidget):
         grid.addWidget(self._recent_card(d), 0, 1)
         grid.addWidget(self._sources_card(d), 1, 0)
         grid.addWidget(self._coming_card(), 1, 1)
+        grid.addWidget(self._tasks_card(), 2, 0, 1, 2)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         self.lay.addLayout(grid)
@@ -178,5 +180,36 @@ class DashboardPage(QWidget):
         ll.addWidget(lbl)
         link.clicked.connect(lambda: self.navigate.emit("for_you"))
         card.body.addWidget(link)
+        card.body.addStretch(1)
+        return card
+
+    def _tasks_card(self) -> Card:
+        from app.applications.application_manager import ApplicationManager
+
+        card = Card("Yapılacaklar (14 gün)")
+        items = ApplicationManager(self.data.db, today=lambda: self._last.today).upcoming_tasks(14)
+        if not items:
+            card.body.addWidget(EmptyState("Yaklaşan görev yok",
+                                           "Bir fırsatı takibe aldığında hazırlık görevleri burada listelenir."))
+        today = self._last.today
+        for task, app in items[:8]:
+            row = ClickableRow()
+            lay = QHBoxLayout(row)
+            lay.setContentsMargins(8, 4, 8, 4)
+            late = task.due_date < today
+            when = QLabel("Gecikti" if late else ("Bugün" if task.due_date == today else L.fmt_date(task.due_date)))
+            when.setFixedWidth(90)
+            when.setStyleSheet(f"color: {t.RED if late else t.AMBER if task.due_date == today else t.TEXT_MUTED};"
+                               " font-weight: 600;")
+            text = QLabel(f"{task.title} — <span style='color:{t.TEXT_MUTED}'>{app.opportunity_title}</span>")
+            text.setWordWrap(True)
+            lay.addWidget(when)
+            lay.addWidget(text, 1)
+            row.clicked.connect(lambda aid=app.id: self.open_application.emit(aid))
+            card.body.addWidget(row)
+        if len(items) > 8:
+            more = QLabel(f"… ve {len(items) - 8} görev daha (Başvurularım)")
+            more.setObjectName("Muted")
+            card.body.addWidget(more)
         card.body.addStretch(1)
         return card

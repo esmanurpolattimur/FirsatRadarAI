@@ -30,21 +30,38 @@ def _fold(line: str) -> str:
     return "\r\n".join(out)
 
 
-def build_ics(uid: str, title: str, deadline: date, url: str | None, description: str | None = None) -> str:
+def _event_lines(uid: str, summary: str, day: date, url: str | None, description: str | None,
+                 alarm: str | None) -> list[str]:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     desc = (description or "") + (f"\nResmî ilan: {url}" if url else "") + \
         "\nFırsatRadar AI tarafından oluşturuldu. Tarihi resmî kaynaktan doğrulayın."
-    lines = [
-        "BEGIN:VCALENDAR", "VERSION:2.0", f"PRODID:-//{config.APP_ID}//TR", "CALSCALE:GREGORIAN",
-        "BEGIN:VEVENT", f"UID:{uid}@{config.APP_ID.lower()}", f"DTSTAMP:{stamp}",
-        f"DTSTART;VALUE=DATE:{deadline:%Y%m%d}", f"DTEND;VALUE=DATE:{deadline + timedelta(days=1):%Y%m%d}",
-        f"SUMMARY:{_escape('Son başvuru: ' + title)}", f"DESCRIPTION:{_escape(desc.strip())}",
-    ]
+    lines = ["BEGIN:VEVENT", f"UID:{uid}@{config.APP_ID.lower()}", f"DTSTAMP:{stamp}",
+             f"DTSTART;VALUE=DATE:{day:%Y%m%d}", f"DTEND;VALUE=DATE:{day + timedelta(days=1):%Y%m%d}",
+             f"SUMMARY:{_escape(summary)}", f"DESCRIPTION:{_escape(desc.strip())}"]
     if url:
         lines.append(f"URL:{url}")
-    lines += ["BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-P1D", f"DESCRIPTION:{_escape('Yarın son gün: ' + title)}",
-              "END:VALARM", "END:VEVENT", "END:VCALENDAR"]
+    if alarm:
+        lines += ["BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-P1D", f"DESCRIPTION:{_escape(alarm)}", "END:VALARM"]
+    lines.append("END:VEVENT")
+    return lines
+
+
+def _wrap(events: list[str]) -> str:
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", f"PRODID:-//{config.APP_ID}//TR", "CALSCALE:GREGORIAN",
+             *events, "END:VCALENDAR"]
     return "\r\n".join(_fold(line) for line in lines) + "\r\n"
+
+
+def build_ics(uid: str, title: str, deadline: date, url: str | None, description: str | None = None) -> str:
+    return _wrap(_event_lines(uid, "Son başvuru: " + title, deadline, url, description, "Yarın son gün: " + title))
+
+
+def build_calendar(events: list[tuple[str, str, date, str | None, str | None]]) -> str:
+    """Birden çok etkinlik: (uid, başlık, tarih, url, açıklama). Her etkinlik 1 gün önce hatırlatır."""
+    lines: list[str] = []
+    for uid, summary, day, url, desc in events:
+        lines += _event_lines(uid, summary, day, url, desc, "Yarın: " + summary)
+    return _wrap(lines)
 
 
 def write_ics(opportunity_id: int, title: str, deadline: date, url: str | None,

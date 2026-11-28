@@ -17,6 +17,7 @@ from app.ui.components.icons import app_icon
 from app.ui.data import UIData
 from app.ui.pages.applications import ApplicationsPage
 from app.ui.pages.base import PlaceholderPage
+from app.ui.pages.calendar_page import CalendarPage
 from app.ui.pages.dashboard import DashboardPage
 from app.ui.pages.for_you import ForYouPage
 from app.ui.pages.notifications_page import NotificationsPage
@@ -36,6 +37,9 @@ class MainWindow(QMainWindow):
         self.data = data
         self.source_manager = source_manager
         self.notifications = notifications
+        from app.applications.application_manager import ApplicationManager
+
+        self.app_manager = ApplicationManager(data.db)
         self.bridge = EventBridge()
         self.bridge.scan_finished.connect(self._on_scan_finished)
         self.bridge.matches_updated.connect(self._refresh_current)
@@ -98,6 +102,8 @@ class MainWindow(QMainWindow):
             page.open_opportunity.connect(self.show_opportunity)
         if hasattr(page, "navigate"):
             page.navigate.connect(self.navigate_to)
+        if hasattr(page, "open_application"):
+            page.open_application.connect(self.open_application)
 
     def _build_pages(self) -> None:
         d = self.data
@@ -113,14 +119,12 @@ class MainWindow(QMainWindow):
             [C.ENTREPRENEURSHIP, C.RESEARCH_GRANT]))
         self._add("academy", "Akademi", OpportunitiesPage(
             d, "Akademi", "Eğitim, bootcamp, burs ve araştırma programları.", [C.EDUCATION, C.SCHOLARSHIP, C.RESEARCH]))
-        self._add("for_you", "Sana özel", ForYouPage(d))
+        self._add("for_you", "Sana özel", ForYouPage(d, self.app_manager))
         self._add("preparation", "Hazırlık merkezi", PlaceholderPage(
             d, "Hazırlık merkezi", "Yaklaşan ve tahmin edilen dönemler için hazırlık.", "Aşama 8",
             "Geçmiş dönemlere dayalı tahminler burada, resmî duyurulardan ayrı ve “tahmin” etiketiyle gösterilecek."))
-        self._add("calendar", "Takvim", PlaceholderPage(
-            d, "Takvim", "Son başvuru ve etkinlik tarihleri.", "Aşama 7",
-            "Doğrulanmış tarihler takvim görünümünde gösterilecek."))
-        self._add("applications", "Başvurularım", ApplicationsPage(d))
+        self._add("calendar", "Takvim", CalendarPage(d))
+        self._add("applications", "Başvurularım", ApplicationsPage(d, self.app_manager))
         self._add("portfolio", "Profil ve projeler", PortfolioPage(d))
         self._add("sources", "Kaynak yönetimi", SourcesPage(d, self.source_manager))
         self._add("notifications", "Bildirimler", NotificationsPage(d, self.notifications))
@@ -180,7 +184,13 @@ class MainWindow(QMainWindow):
         row = self.data.opportunity_detail(opportunity_id)
         if row is None:
             return
-        OpportunityDetailDialog(row, self.data.timezone(), self).exec()
+        OpportunityDetailDialog(row, self.data.timezone(), self, self.app_manager, self.open_application).exec()
+
+    def open_application(self, application_id: int) -> None:
+        self.navigate_to("applications")
+        page = self.pages["applications"]
+        page.filter.setCurrentIndex(3)  # "Hepsi": yeni eklenen her durumda görünsün
+        page.refresh(application_id)
 
     # ------------------------------------------------------------------ #
     # Sistem tepsisi

@@ -7,9 +7,10 @@ puanlayan ve Windows bildirimi gönderen kişisel masaüstü asistanı.
 Ürün gereksinimleri: [docs/PROJE_PLANI.md](docs/PROJE_PLANI.md) ·
 Geliştirme durumu: [docs/ILERLEME.md](docs/ILERLEME.md)
 
-> **Durum:** Aşama 1–6 tamamlandı: altyapı ve veritabanı, masaüstü arayüzü,
+> **Durum:** Aşama 1–7 tamamlandı: altyapı ve veritabanı, masaüstü arayüzü,
 > profil ve proje portföyü, fırsat toplama (Devpost, TÜBİTAK, TEKNOFEST + elle
-> bağlantı), gerekçeli uygunluk puanlama, masaüstü bildirimleri ve hatırlatmalar.
+> bağlantı), gerekçeli uygunluk puanlama, bildirimler ve hatırlatmalar, başvuru
+> takibi ve takvim.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -52,6 +53,7 @@ app/database/    modeller, bağlantı/yedekleme, repository, DTO, geçişler
 app/processors/  temizleme, Türkçe tarih çıkarımı, sınıflandırma, doğrulama, normalizasyon
 app/seed/        başlangıç profili, projeler, kaynak listesi, demo veri
 app/ai/          kavram sözlüğü, şart çıkarımı, puanlama, eşleştirme motoru
+app/applications/ başvuru ve görev yönetimi, görev şablonları
 app/notifications/ bildirim kuralları, hatırlatmalar, Windows bildirimi, takvim (.ics)
 app/collectors/  kaynak adaptörleri, kurallara uyan HTTP istemcisi, tarama yöneticisi
 app/scheduler/   arka plan zamanlayıcısı

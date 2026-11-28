@@ -40,6 +40,7 @@ class EventBridge(QObject):
             "opportunity.updated": lambda **_: self.data_changed.emit(),
             "matches.updated": lambda **_: self.matches_updated.emit(),
             "notifications.changed": lambda **_: self.notifications_changed.emit(),
+            "applications.changed": lambda **_: self.data_changed.emit(),
         }
         for event, handler in self._handlers.items():
             bus.subscribe(event, handler)

@@ -227,3 +227,40 @@ def test_notifications_page_and_settings(qapp, db):
         assert repo.get("notifications.categories")["internship"] is False
     assert "kaydedildi" in sp.status.text()
     win.close()
+
+
+def test_track_from_detail_and_application_page_flow(qapp, db, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    from app.database.models import ApplicationStatus
+
+    with db.session() as s:
+        load_demo(s, date.today())
+    data = UIData(db)
+    win = MainWindow(data)
+    row = data.opportunities()[0]
+    dlg = OpportunityDetailDialog(data.opportunity_detail(row.id), "Europe/Istanbul", win, win.app_manager,
+                                  win.open_application)
+    dlg._track()
+    page = win.pages["applications"]
+    assert win.stack.currentWidget() is page and page.current.opportunity_id == row.id
+    assert page.current.tasks
+
+    # "Başvuru yapıldı" onay ister: reddedilirse durum değişmez.
+    page.status_combo.setCurrentIndex(page.status_combo.findData(ApplicationStatus.SUBMITTED))
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.No)
+    page._apply_status()
+    assert win.app_manager.get(page.current.id).status == ApplicationStatus.DISCOVERED
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
+    page.status_combo.setCurrentIndex(page.status_combo.findData(ApplicationStatus.SUBMITTED))
+    page._apply_status()
+    assert win.app_manager.get(page.current.id).status == ApplicationStatus.SUBMITTED
+
+    page._toggle(page.current.tasks[0].id, True)
+    assert page.current.tasks[0].is_done
+
+    win.navigate_to("calendar")
+    cal = win.pages["calendar"]
+    assert cal.events  # demo son tarihleri ve görevler
+    win.navigate_to("dashboard")
+    win.close()

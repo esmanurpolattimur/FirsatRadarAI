@@ -238,4 +238,42 @@
 - Hazırlık hatırlatmaları (tahmini dönemler) Aşama 8'de, başvuru takibi hatırlatmaları
   Aşama 7'de eklenecek.
 
-## Sıradaki: Aşama 7 — Takvim ve başvuru yönetimi
+## Aşama 7 — Takvim ve başvuru yönetimi ✅
+
+**Başvuru yönetimi (`app/applications/`)**
+- Fırsat detayından, “Sana özel” kartlarından tek tıkla **takibe alma**; aynı fırsat iki kez
+  takibe alınmaz.
+- Kategoriye göre hazır **görev şablonları** (girişimcilik şablonu plandaki bölüm 10 örneğinin
+  aynısı; TÜBİTAK tipi çağrılar için bölüm 7.2'deki hazırlık adımları). Son tarih biliniyorsa
+  görevlere geriye doğru hedef tarih verilir; bilinmiyorsa tarih uydurulmaz.
+- Plandaki 9 başvuru durumu; durum geçmişi saklanır. **“Başvuru yapıldı” yalnızca onay
+  penceresiyle** işaretlenir; kabul/ret için önce gönderim onayı gerekir. Uygulama hiçbir yere
+  başvuru göndermez.
+- Görev ekle/sil/sırala/tamamla, hedef tarih değiştir; başvuru notları; takipten çıkarma.
+- Takibe alınan fırsatlar puandan bağımsız olarak son tarih hatırlatmalarına girer; başvuru
+  gönderilince/vazgeçilince hatırlatmalar iptal olur.
+
+**Başvuru takibi bildirimleri (bölüm 8.1 “Kullanıcı tamamlamadıysa”)**
+- Günü gelen veya geciken görevler için günde en fazla bir “Yapılacaklar” bildirimi.
+- Son tarihi geçtiği halde “Hazırlanıyor/Başvuruya uygun” kalan başvurular için
+  “Başvuruyu gönderdin mi?” sorusu (bir kez).
+
+**Takvim**
+- Ay görünümü: resmî son tarihler (kırmızı), doğrulanmamış son tarihler (turuncu), görevler (mor),
+  henüz açılmamış fırsatların başvuru başlangıcı (yeşil), etkinlikler (mavi). Kapanmış ilanlar ve
+  tahminler gösterilmez. Seçili gün ve önümüzdeki 30 gün listesi; “Yalnızca takip ettiklerim”.
+- **.ics dışa aktarma**: tek fırsat (detay penceresinde “Takvime ekle”) veya takip edilen bütün
+  son tarihler ve görevler (her biri 1 gün önce alarmlı).
+- Panoda “Yapılacaklar (14 gün)” kartı.
+- 10 yeni test; toplam 150 test geçiyor.
+
+**Testte bulunan ve düzeltilen hata**
+- Qt açılır kutusu durum değerini düz metne çevirdiği için “Durumu güncelle” düğmesi
+  çöküyordu. Başvuru yöneticisi artık gelen değeri her zaman duruma dönüştürüyor.
+
+**Bilinen kısıtlar**
+- Takvim yalnızca uygulama içinde; Google/Outlook takvimiyle otomatik eşitleme yok (.ics ile
+  elle eklenir).
+- Tahmini dönemler takvimde yok (Aşama 8'de “Hazırlık merkezi”nde ayrı gösterilecek).
+
+## Sıradaki: Aşama 8 — Geçmiş dönem tahmin sistemi

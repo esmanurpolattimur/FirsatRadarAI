@@ -47,6 +47,7 @@ class ScoreBadge(QLabel):
 
 class MatchCard(Card):
     open_detail = Signal(int)
+    track = Signal(int)
 
     def __init__(self, r: OpportunityRow, today) -> None:
         super().__init__()
@@ -100,6 +101,10 @@ class MatchCard(Card):
         detail = QPushButton("Ayrıntılar ve puan dökümü")
         detail.clicked.connect(lambda: self.open_detail.emit(r.id))
         actions.addWidget(detail)
+        track = QPushButton("Takibe al")
+        track.setToolTip("Başvurularım'a hazırlık görevleriyle ekler.")
+        track.clicked.connect(lambda: self.track.emit(r.id))
+        actions.addWidget(track)
         actions.addWidget(LinkLabel(r.primary_url, "İlanı aç ↗"))
         actions.addStretch(1)
         self.body.addLayout(actions)
@@ -127,11 +132,13 @@ class MatchCard(Card):
 
 class ForYouPage(QWidget):
     open_opportunity = Signal(int)
+    open_application = Signal(int)
 
-    def __init__(self, data: UIData) -> None:
+    def __init__(self, data: UIData, app_manager=None) -> None:
         super().__init__()
         self.setObjectName("Page")
         self.data = data
+        self.app_manager = app_manager
         outer = QVBoxLayout(self)
         outer.setContentsMargins(28, 22, 28, 8)
         outer.setSpacing(10)
@@ -184,5 +191,12 @@ class ForYouPage(QWidget):
         for r in rows:
             card = MatchCard(r, today)
             card.open_detail.connect(self.open_opportunity.emit)
+            card.track.connect(self._track)
             self.list.addWidget(card)
         self.list.addStretch(1)
+
+    def _track(self, opportunity_id: int) -> None:
+        if self.app_manager is None:
+            return
+        app_id = self.app_manager.find_for_opportunity(opportunity_id) or self.app_manager.track(opportunity_id)
+        self.open_application.emit(app_id)

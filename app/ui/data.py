@@ -310,3 +310,64 @@ class UIData:
 
     def recent_cutoff(self, days: int = 7) -> datetime:
         return datetime.now(timezone.utc) - timedelta(days=days)
+
+
+# --------------------------------------------------------------------------- #
+# Takvim
+# --------------------------------------------------------------------------- #
+
+
+@dataclass
+class CalendarEvent:
+    day: date
+    kind: str            # deadline | deadline_unverified | start | event | task
+    title: str
+    opportunity_id: int | None
+    tracked: bool
+    url: str | None = None
+    detail: str | None = None
+
+
+def calendar_events(db: Database, start: date, end: date, tracked_only: bool = False) -> list[CalendarEvent]:
+    """[start, end] aralığındaki son başvuru/başlangıç/etkinlik tarihleri ve görevler.
+
+    Kapanmış/iptal edilmiş fırsatların tarihleri gösterilmez (takip edilenler hariç);
+    yalnızca geçerli (yerini başkasına bırakmamış) tarihler kullanılır.
+    """
+    from app.database.models import Application, OpportunityDate, Task
+
+    out: list[CalendarEvent] = []
+    with db.session() as s:
+        tracked_ids = set(s.scalars(select(Application.opportunity_id)))
+        q = (select(OpportunityDate, Opportunity).join(Opportunity)
+             .where(OpportunityDate.superseded_at.is_(None), OpportunityDate.value >= start,
+                    OpportunityDate.value <= end))
+        for d, o in s.execute(q):
+            tracked = o.id in tracked_ids
+            if tracked_only and not tracked:
+                continue
+            if o.status in (OpportunityStatus.CLOSED, OpportunityStatus.CANCELLED) and not tracked:
+                continue
+            if d.date_type == DateType.APPLICATION_DEADLINE:
+                kind = "deadline" if d.is_official else "deadline_unverified"
+                label = "Son başvuru"
+            elif d.date_type == DateType.APPLICATION_START:
+                # Başlamış fırsatların başlangıç tarihi takvimi kalabalıklaştırır; yalnızca henüz açılmamışlar.
+                if o.status != OpportunityStatus.UPCOMING and not tracked:
+                    continue
+                kind, label = "start", "Başvuru başlangıcı"
+            elif d.date_type in (DateType.EVENT_START, DateType.EVENT_END, DateType.PROGRAM_START):
+                kind, label = "event", "Etkinlik"
+            else:
+                continue
+            out.append(CalendarEvent(d.value, kind, f"{label}: {o.title}", o.id, tracked,
+                                     o.official_url or d.source_url,
+                                     None if d.is_official else "Resmî kaynaktan doğrulanmadı"))
+        tq = (select(Task, Application, Opportunity).join(Application, Task.application_id == Application.id)
+              .join(Opportunity, Application.opportunity_id == Opportunity.id)
+              .where(Task.is_done.is_(False), Task.due_date >= start, Task.due_date <= end))
+        for t, a, o in s.execute(tq):
+            out.append(CalendarEvent(t.due_date, "task", f"Görev: {t.title}", o.id, True, None, o.title))
+    order = {"deadline": 0, "deadline_unverified": 1, "task": 2, "start": 3, "event": 4}
+    out.sort(key=lambda e: (e.day, order[e.kind], e.title))
+    return out

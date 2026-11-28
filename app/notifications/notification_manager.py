@@ -19,7 +19,7 @@ from app.core.event_bus import bus
 from app.core.logger import get_logger
 from app.database.connection import Database
 from app.database.models import (
-    Notification, NotificationPriority as P, NotificationType as T, Opportunity, OpportunityStatus, Project,
+    Application, ApplicationStatus, Notification, NotificationPriority as P, NotificationType as T, Opportunity, OpportunityStatus, Project,
     Reminder, ScanStatus, Source, VerificationStatus, utcnow,
 )
 from app.database.repository import SettingsRepository
@@ -44,6 +44,7 @@ class NotificationManager:
             "matches.updated": self._on_matches_updated,
             "opportunity.updated": self._on_opportunity_updated,
             "scan.finished": self._on_scan_finished,
+            "applications.changed": lambda **_: self.tick(),
         }
 
     def now(self) -> datetime:
@@ -162,7 +163,36 @@ class NotificationManager:
                 names = self._project_names(s)
                 for r in due_reminders(s, now):
                     self._fire_reminder(s, r, names)
+                self._application_followups(s, now, cfg)
             return self.deliver_pending()
+
+    def _application_followups(self, s: Session, now: datetime, cfg: R.NotificationSettings) -> None:
+        """Başvuru takibi (bölüm 8.1): günü gelen görevler ve gönderildiği onaylanmamış başvurular.
+
+        Hatırlatma saatinden önce oluşturulmaz; her görev/başvuru için günde en fazla bir kez.
+        """
+        local = now.astimezone(cfg.tz())
+        if local.hour < cfg.reminder_hour:
+            return
+        today = local.date()
+        apps = s.scalars(select(Application).where(Application.status.in_(list(R.ACTIVE_APPLICATION))).options(
+            selectinload(Application.tasks), selectinload(Application.opportunity).selectinload(Opportunity.dates)))
+        for app in apps:
+            opp = app.opportunity
+            due_today = [t for t in app.tasks if not t.is_done and t.due_date and t.due_date <= today]
+            if due_today:
+                lines = [f"• {t.title}" + (" (gecikti)" if t.due_date < today else "") for t in due_today[:4]]
+                if len(due_today) > 4:
+                    lines.append(f"… ve {len(due_today) - 4} görev daha")
+                self._create(s, T.APPLICATION_FOLLOWUP, P.MEDIUM, f"Yapılacaklar: {opp.title[:60]}",
+                             "\n".join(lines), f"tasks:{app.id}:{today.isoformat()}", opp.id)
+            deadline = opp.deadline
+            if deadline is not None and deadline < today and app.status in (ApplicationStatus.ELIGIBLE,
+                                                                            ApplicationStatus.PREPARING):
+                self._create(s, T.APPLICATION_FOLLOWUP, P.MEDIUM, "Başvuruyu gönderdin mi?",
+                             f"{opp.title}\nSon başvuru tarihi geçti ({deadline:%d.%m.%Y}). Gönderdiysen "
+                             "Başvurularım ekranından “Başvuru yapıldı” olarak işaretle; göndermediysen "
+                             "“Vazgeçildi” seç.", f"submitted_check:{app.id}:{deadline.isoformat()}", opp.id)
 
     def _fire_reminder(self, s: Session, r: Reminder, names: dict[int, str]) -> None:
         r.is_sent, r.sent_at = True, self.now()

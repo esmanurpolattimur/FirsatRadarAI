@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget,
+    QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
 )
 
 from app.ui import labels as L
@@ -12,8 +12,10 @@ from app.ui.data import OpportunityRow
 
 
 class OpportunityDetailDialog(QDialog):
-    def __init__(self, row: OpportunityRow, tz: str, parent: QWidget | None = None) -> None:
+    def __init__(self, row: OpportunityRow, tz: str, parent: QWidget | None = None, app_manager=None,
+                 on_open_application=None) -> None:
         super().__init__(parent)
+        self.row, self.app_manager, self.on_open_application = row, app_manager, on_open_application
         self.setWindowTitle(row.title)
         self.resize(760, 640)
         outer = QVBoxLayout(self)
@@ -104,6 +106,23 @@ class OpportunityDetailDialog(QDialog):
         lay.addStretch(1)
 
         outer.addWidget(scroll_page(content), 1)
+        actions = QHBoxLayout()
+        if app_manager is not None:
+            existing = app_manager.find_for_opportunity(row.id)
+            self.track_btn = QPushButton("Başvuruya git" if existing else "Takibe al (görevlerle)")
+            self.track_btn.setObjectName("Primary")
+            self.track_btn.clicked.connect(self._track)
+            actions.addWidget(self.track_btn)
+        deadline = next((d for d in row.dates if d.date_type.value == "application_deadline" and not d.superseded), None)
+        if deadline is not None:
+            cal = QPushButton("Takvime ekle (.ics)")
+            cal.setToolTip("Son başvuru tarihini takvim uygulamana ekler (1 gün önce hatırlatmalı).")
+            cal.clicked.connect(lambda: self._calendar(deadline.value))
+            actions.addWidget(cal)
+        self.action_msg = QLabel()
+        self.action_msg.setObjectName("Muted")
+        actions.addWidget(self.action_msg, 1)
+        outer.addLayout(actions)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.button(QDialogButtonBox.StandardButton.Close).setText("Kapat")
         buttons.rejected.connect(self.reject)
@@ -163,3 +182,18 @@ class OpportunityDetailDialog(QDialog):
         note.setWordWrap(True)
         card.body.addWidget(note)
         return card
+
+
+    def _track(self) -> None:
+        app_id = self.app_manager.find_for_opportunity(self.row.id) or self.app_manager.track(self.row.id)
+        if self.on_open_application is not None:
+            self.accept()
+            self.on_open_application(app_id)
+
+    def _calendar(self, deadline) -> None:
+        from app.notifications.calendar_export import write_ics
+        from app.ui.components.widgets import open_url
+
+        path = write_ics(self.row.id, self.row.title, deadline, self.row.official_url or self.row.primary_url)
+        open_url(path.resolve().as_uri())
+        self.action_msg.setText(f"Takvim dosyası açıldı: {path.name}")
