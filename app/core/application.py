@@ -1,0 +1,32 @@
+"""Uygulama önyüklemesi: klasörler, loglama, veritabanı ve başlangıç verisi.
+
+Arayüz (Aşama 2) ve zamanlayıcı bu nesneyi kullanarak başlatılır.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import config
+from app.core.logger import get_logger, setup_logging
+from app.database.connection import Database
+from app.seed.initial_data import seed_initial_data
+
+log = get_logger("application")
+
+
+@dataclass
+class AppContext:
+    db: Database
+
+
+def bootstrap(database_url: str | None = None, seed: bool = True) -> AppContext:
+    config.ensure_dirs()
+    setup_logging(config.LOGS_DIR)
+    db = Database(database_url or config.database_url())
+    db.create_schema()
+    if seed:
+        with db.session() as s:
+            seed_initial_data(s)
+    log.info("%s %s başlatıldı. Veri klasörü: %s", config.APP_NAME, config.APP_VERSION, config.DATA_DIR)
+    return AppContext(db=db)

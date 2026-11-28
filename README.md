@@ -1,0 +1,59 @@
+# FırsatRadar AI
+
+Kullanıcının profiline, becerilerine ve proje portföyüne göre hackathon, staj,
+girişimcilik, hibe ve burs fırsatlarını takip eden, uygunluğu gerekçeli
+puanlayan ve Windows bildirimi gönderen kişisel masaüstü asistanı.
+
+Ürün gereksinimleri: [docs/PROJE_PLANI.md](docs/PROJE_PLANI.md) ·
+Geliştirme durumu: [docs/ILERLEME.md](docs/ILERLEME.md)
+
+> **Durum:** Aşama 1 (altyapı ve veritabanı) tamamlandı. Masaüstü arayüzü,
+> veri toplama, eşleştirme ve bildirimler henüz yok.
+
+## Kurulum (Windows)
+
+Python 3.13 gerekir.
+
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python main.py
+```
+
+İlk çalıştırmada `data/database/firsatradar.db` oluşturulur ve örnek profil,
+7 proje ve 16 kaynak yüklenir.
+
+```powershell
+python main.py backup            # data/backups altına yedek alır
+python main.py restore DOSYA.db  # önce mevcut veritabanını yedekler, sonra geri yükler
+python -m pytest                 # testler
+```
+
+Veri klasörü `FIRSATRADAR_DATA_DIR` ortam değişkeniyle değiştirilebilir.
+API anahtarları kaynak koduna veya ayarlar tablosuna yazılmaz; ortam
+değişkenlerinden okunur.
+
+## Klasör yapısı
+
+```text
+main.py, config.py
+app/core/        önyükleme, loglama, olay yolu
+app/database/    modeller, bağlantı/yedekleme, repository, DTO, geçişler
+app/processors/  metin/URL normalizasyonu, tekrar anahtarı
+app/seed/        başlangıç profili, projeler, kaynak listesi
+tests/           pytest testleri
+docs/            proje planı ve ilerleme raporu
+```
+
+## Veri ilkeleri
+
+- Her fırsatın kaynak bağlantısı zorunludur; aynı ilan farklı kaynaklarda
+  bulunursa tek kayıtta birleşir ve bütün bağlantılar korunur.
+- Başlık + kurum + dönem anahtarı kullanılır; farklı yılların aynı isimli
+  etkinlikleri birleşmez.
+- Tarihler kanıt, kaynak, güven seviyesi ve doğrulama zamanıyla tutulur. Tarih
+  değişirse eski değer silinmez. Resmî olmayan kaynak resmî tarihi değiştiremez.
+- Tahminler ayrı `predictions` tablosundadır ve resmî tarih olarak gösterilmez.
+- "Başvuru yapıldı" durumu yalnızca kullanıcı onayıyla kaydedilir.
+- Örnek veriler `is_demo` ile işaretlenir.
