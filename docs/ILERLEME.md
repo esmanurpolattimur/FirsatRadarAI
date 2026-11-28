@@ -354,4 +354,24 @@ Ayrıntılı rapor: [TEST_RAPORU.md](TEST_RAPORU.md).
 - Kabul kriterleri ve performans hedefleri dürüstçe tablolaştırıldı; Windows'a özgü maddeler
   bu ortamda doğrulanamadı, kaynak sayısı hedefin (15+) altında (3).
 
-## Sıradaki: Aşama 10 — EXE paketleme
+## Aşama 10 — Windows ve EXE paketleme ✅ (sürüm 1.0.0)
+
+- **GitHub Actions (Windows)**: her `main` güncellemesinde 198 test Windows'ta; PyInstaller ile
+  EXE paketi; paketlenmiş **pencereli ve konsol** sürüm gerçek Windows masaüstünde öz testten
+  geçiyor; zip olarak indirilebilir; `v*` etiketinde GitHub sürüm sayfası.
+- **Öz test** (`FirsatRadarAI-cli.exe --self-test rapor.json`): saat dilimi, veritabanı,
+  puanlama, zamanlayıcı, pencere ve 14 ekran, tepsi, Windows bildirimi, başlangıç kaydı, takvim
+  dosyası, HTTPS. Windows Server 2025'te bütün adımlar başarılı ([çalışma](https://github.com/esmanurpolattimur/FirsatRadarAI/actions/runs/46193614776)).
+- **Windows uyumluluğu**: bildirimler için AppUserModelID kaydı (uygulama adı/simgesi), UTF-8
+  konsol çıktısı, konsolsuz pakette güvenli loglama, saat dilimi verisi ve HTTPS sertifikaları
+  pakette, APScheduler tetikleyicileri nesne olarak (pakette entry point sorunu), çok boyutlu
+  simge, Windows sürüm bilgisi, tek kopya kilidi, `%APPDATA%\FirsatRadarAI` veri klasörü.
+- **Windows'ta bulunan ve düzeltilen hata**: yardımcı betikler Windows konsolunun cp1252
+  kodlaması yüzünden Türkçe karakterde çöküyordu.
+- Kurulum kılavuzu: [KURULUM_WINDOWS.md](KURULUM_WINDOWS.md).
+
+## Sonraki sürümler (plan bölüm 15.1)
+
+- **V1.5**: LLM ile ilan analizi, daha fazla kaynak adaptörü (KOSGEB, EURAXESS, Youthall,
+  Techcareer…), haftalık rapor, program yeniden adlandırma eşleştirmesi.
+- **V2.0**: çok kullanıcılı platform, bulut veritabanı, web paneli.

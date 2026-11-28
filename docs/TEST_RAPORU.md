@@ -1,6 +1,6 @@
 # FırsatRadar AI — Test ve Hata Raporu (Aşama 9)
 
-Tarih: 28 Kasım 2026 · Sürüm 0.1.0 · Test ortamı: Linux (Python 3.13, PySide6 6.12, ekransız Qt)
+Tarih: 28 Kasım 2026 · Sürüm 1.0.0 · Test ortamları: Linux (geliştirme) ve **Windows Server 2025** (GitHub Actions: testler + paketlenmiş EXE öz testi)
 
 ## Özet
 
@@ -17,24 +17,24 @@ Tarih: 28 Kasım 2026 · Sürüm 0.1.0 · Test ortamı: Linux (Python 3.13, PySi
 
 | Kriter | Durum | Kanıt / not |
 |---|---|---|
-| Windows bilgisayarda açılıyor | ⚠️ **Doğrulanmadı** | Geliştirme ortamı Linux. Kod Windows'a göre yazıldı (`%APPDATA%`, `pythonw`, AppUserModelID); Aşama 10'da EXE ile Windows'ta denenmeli. |
-| Pencere kapatılınca tepsiye küçültme | ✅ / ⚠️ | Mantık test edildi (`test_close_quits_when_tray_disabled`, tepsi ayarı). Ekransız ortamda gerçek tepsi yok; Windows'ta görsel doğrulama gerekli. |
-| Otomatik başlatma kullanıcı izniyle | ✅ / ⚠️ | Varsayılan kapalı; yalnızca Ayarlar'dan açılır. Kayıt defteri işlemleri sahte kayıt defteriyle test edildi; gerçek Windows'ta denenmeli. |
+| Windows bilgisayarda açılıyor | ✅ | Paketlenmiş EXE (pencereli ve konsol) GitHub Actions Windows Server 2025 masaüstünde öz testten geçti: gerçek `windows` grafik altyapısında pencere + 14 ekran ([çalışma](https://github.com/esmanurpolattimur/FirsatRadarAI/actions/runs/46193614776)). |
+| Pencere kapatılınca tepsiye küçültme | ✅ | Mantık testleri + Windows'ta sistem tepsisi kullanılabilir ve simge oluşturuldu (öz test). |
+| Otomatik başlatma kullanıcı izniyle | ✅ | Varsayılan kapalı; yalnızca Ayarlar'dan açılır. Windows'ta gerçek kayıt defterine yazma/okuma/silme öz testte doğrulandı. |
 | Bilgisayar kapansa da veriler korunuyor | ✅ | SQLite (WAL), yedekleme/geri yükleme testleri; uygulama yeniden açıldığında bütün veri yerinde. |
 | Gerçek kaynaklardan fırsat toplanabiliyor | ✅ | Devpost 140, TÜBİTAK 29, TEKNOFEST 61 ilan (canlı tarama). |
 | Aynı ilan ikinci kez eklenmiyor | ✅ | Tekrar taramada 0 yeni / 0 gereksiz güncelleme; ölçülen tekrar oranı %0. |
 | İlanlar doğru kategorilere ayrılıyor | ✅ (kural tabanlı) | Sınıflandırıcı testleri; incelemede bulunan kelime sınırı hataları düzeltildi (ör. “International” → staj, “Bursa” → burs). |
 | Uygunluk puanları gerekçeli | ✅ | 7 ölçüt, her biri gerekçe/eksik/kanıtla; zorunlu şart engelleri ayrı. |
 | Projelerle fırsatlar eşleştiriliyor | ✅ | Genel + proje bazlı eşleşme satırları. |
-| Bildirimler doğru zamanda gönderiliyor | ✅ / ⚠️ | Sabit saatli testler: 7/3/1 gün, son gün, sessiz saat, günlük sınır, tekrar yok. Windows bildirim merkezi gerçek ortamda denenmedi. |
+| Bildirimler doğru zamanda gönderiliyor | ✅ | Sabit saatli testler (7/3/1 gün, son gün, sessiz saat, günlük sınır, tekrar yok). Windows'ta Windows bildirim göstericisi hatasız çalıştı ve uygulama kimliği kaydedildi; bildirimin ekranda görünmesi CI'da gözle doğrulanamaz. |
 | Son başvuru tarihleri takip ediliyor | ✅ | Tarih geçmişi, süre uzatma birleştirme, hatırlatmalar yeniden planlanıyor. |
 | Tahminler resmî duyurulardan ayrı | ✅ | Ayrı tablo, “TAHMİN” etiketi, takvimde yok, uyarı metni; tek dönemden yüksek güven yok. |
 | Başvuru durumu güncellenebiliyor | ✅ | 9 durum, geçmiş; “Başvuru yapıldı” yalnızca onayla; geri alınınca onay sıfırlanıyor. |
 | Hatalı kaynaklar loglanıyor | ✅ | `scan_runs`, art arda hata sayısı, son hata; 3 hatada bildirim. |
-| Uygulama EXE olarak çalıştırılabiliyor | ⏳ | Aşama 10. |
+| Uygulama EXE olarak çalıştırılabiliyor | ✅ | PyInstaller paketi Windows'ta derleniyor ve öz testten geçiyor; her `main` güncellemesinde otomatik. |
 | Yeniden başlatmada zamanlanmış görevler kaybolmuyor | ✅ | Tarama vadesi ve hatırlatmalar veritabanında (`test_run_due_survives_restart`, hatırlatma testleri). |
 | Kaynak tarama hatası anlaşılır gösteriliyor | ✅ | Türkçe hata mesajları, Kaynak yönetimi ekranı, durum çubuğu. |
-| Testler otomatik çalıştırılabiliyor | ✅ | `python -m pytest` (ağ gerektirmez; gerçek yanıtlardan küçültülmüş örnekler). |
+| Testler otomatik çalıştırılabiliyor | ✅ | `python -m pytest`; GitHub Actions'ta her güncellemede **Windows'ta** 198 test. |
 
 ## Performans hedefleri (plan bölüm 16) — gerçek veritabanında ölçüldü
 
@@ -44,7 +44,7 @@ Tarih: 28 Kasım 2026 · Sürüm 0.1.0 · Test ortamı: Linux (Python 3.13, PySi
 | Fırsat kategorisi | 6+ | Sistem 9 kategori destekliyor; mevcut veride **5** kategori var | Veri kaynakları ağırlıkla yarışma/TÜBİTAK olduğu için. |
 | Kaynak bağlantısı bulunan ilan | %100 | **%100** | ✅ Kaynak bağlantısız ilan kaydedilemez. |
 | Doğrulanmış son tarih | %95+ | Son tarihi olanların **%100**'ü resmî kaynaktan | ✅ Ancak ilanların yalnızca %58'inde son tarih var: belirsiz tarih tahmin edilmiyor (bilinçli karar). |
-| Bildirim zamanlama başarısı | %99 | Testlerde %100 | Gerçek Windows ortamında ölçülmedi. |
+| Bildirim zamanlama başarısı | %99 | Testlerde %100 (Linux ve Windows) | Uzun süreli gerçek kullanımda ölçülmedi. |
 | Tekrarlı ilan | <%1 | **%0** | ✅ |
 | Tahmin isabeti (ek) | — | Geriye dönük testte %62 (ortanca hata 13 gün) | Aşama 8'e bakın. |
 
@@ -85,7 +85,8 @@ olay için sayfa yenilemesi tek seferde toplanıyor.
 
 ## Bilinen kısıtlar (açık kalan)
 
-- **Windows'ta gerçek çalışma, tepsi, Windows bildirimleri ve başlangıç kaydı doğrulanmadı.**
+- Windows bildiriminin ekranda göründüğü otomatik testte gözle doğrulanamaz; ilk kullanımda “Deneme bildirimi gönder” ile kontrol edin.
+- EXE dijital olarak imzalı değildir; SmartScreen ilk açılışta uyarı gösterebilir.
 - 11 kaynağın adaptörü yok (KOSGEB, Kapsül, EURAXESS, Erasmus+, F6S, MLH, Startup Centrum, T3 Vakfı,
   Techcareer, Toptalent, Youthall); LinkedIn ve Kariyer.net kullanım koşulları nedeniyle pasif.
 - winotify bildirimini PowerShell ile gösterir; PowerShell içindeki hatalar Python'a yansımaz.

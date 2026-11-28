@@ -8,15 +8,14 @@ puanlayan ve Windows bildirimi gönderen kişisel masaüstü asistanı.
 Geliştirme durumu: [docs/ILERLEME.md](docs/ILERLEME.md) ·
 Test raporu: [docs/TEST_RAPORU.md](docs/TEST_RAPORU.md)
 
-> **Durum:** Aşama 1–8 tamamlandı: altyapı ve veritabanı, masaüstü arayüzü,
-> profil ve proje portföyü, fırsat toplama (Devpost, TÜBİTAK, TEKNOFEST + elle
-> bağlantı), gerekçeli uygunluk puanlama, bildirimler ve hatırlatmalar, başvuru
-> takibi ve takvim, geçmiş dönemlere dayalı çağrı tahmini; test ve hata düzeltme
-> (198 test, %88 kapsam). Sırada: Windows EXE paketleme.
+> **Sürüm 1.0.0** — plandaki 10 aşamanın tamamı bitti. Windows'ta test edilmiş EXE:
+> **[Releases](https://github.com/esmanurpolattimur/FirsatRadarAI/releases/latest)** sayfasından
+> `FirsatRadarAI-windows.zip` indirin, çıkarın, `FirsatRadarAI.exe`'yi çalıştırın
+> (ayrıntılar: [docs/KURULUM_WINDOWS.md](docs/KURULUM_WINDOWS.md)).
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
-## Kurulum (Windows)
+## Kaynak koddan çalıştırma
 
 Python 3.13 gerekir.
 
