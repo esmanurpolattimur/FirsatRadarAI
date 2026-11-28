@@ -100,9 +100,7 @@ class OpportunityDetailDialog(QDialog):
             links.body.addWidget(LinkLabel(url, f"{'Resmî kaynak' if official else 'Kaynak'}: {short_url(url)} ↗"))
         lay.addWidget(links)
 
-        match = Card("Uygunluk")
-        match.body.addWidget(QLabel("Kişisel uygunluk puanı ve gerekçesi Aşama 5'te hesaplanacak."))
-        lay.addWidget(match)
+        lay.insertWidget(2, self._match_card(row))
         lay.addStretch(1)
 
         outer.addWidget(scroll_page(content), 1)
@@ -110,3 +108,58 @@ class OpportunityDetailDialog(QDialog):
         buttons.button(QDialogButtonBox.StandardButton.Close).setText("Kapat")
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
+
+
+    @staticmethod
+    def _match_card(row: OpportunityRow) -> Card:
+        from app.ai.scorer import CRITERIA_LABELS, DEFAULT_WEIGHTS
+
+        m = row.match
+        card = Card("Uygunluk")
+        if m is None:
+            card.body.addWidget(QLabel("Bu fırsat henüz puanlanmadı."))
+            return card
+        head = QLabel(f"<span style='font-size:20pt; font-weight:700'>{m.score:.0f}</span>"
+                      f"<span style='color:{t.TEXT_MUTED}'> / 100</span>")
+        head.setTextFormat(Qt.TextFormat.RichText)
+        card.body.addWidget(head)
+        for b in m.blockers:
+            card.body.addWidget(Notice("Engel: " + b))
+        grid = QFormLayout()
+        grid.setHorizontalSpacing(18)
+        for key, value in m.breakdown.items():
+            k = QLabel(CRITERIA_LABELS.get(key, key))
+            k.setObjectName("Muted")
+            grid.addRow(k, QLabel(f"{value:g} / {DEFAULT_WEIGHTS.get(key, 0)}"))
+        card.body.addLayout(grid)
+        for title, items, color in (("Neden uygun?", m.reasons, t.GREEN), ("Eksikler", m.gaps, t.AMBER)):
+            if items:
+                h = QLabel(title)
+                h.setStyleSheet(f"color:{color}; font-weight:600; margin-top:6px;")
+                card.body.addWidget(h)
+                for it in items:
+                    lbl = QLabel("• " + it)
+                    lbl.setWordWrap(True)
+                    card.body.addWidget(lbl)
+        if m.related_projects:
+            card.body.addWidget(QLabel("<b>İlgili projeler:</b> " + ", ".join(m.related_projects)))
+        if m.recommendation:
+            rec = QLabel(f"<b>Öneri:</b> {m.recommendation}")
+            rec.setWordWrap(True)
+            card.body.addWidget(rec)
+        if m.requirements:
+            h = QLabel("İlan metninden çıkarılan şartlar")
+            h.setStyleSheet("font-weight:600; margin-top:6px;")
+            card.body.addWidget(h)
+            for _type, value, evidence in m.requirements:
+                lbl = QLabel(f"• {value}" + (f" — <span style='color:{t.TEXT_MUTED}'>“{evidence}”</span>"
+                                            if evidence else ""))
+                lbl.setTextFormat(Qt.TextFormat.RichText)
+                lbl.setWordWrap(True)
+                card.body.addWidget(lbl)
+        note = QLabel("Puan, ilan metninden otomatik çıkarılan bilgilere dayanır; kesin uygunluk için resmî "
+                      "ilandaki şartları kontrol et.")
+        note.setObjectName("Muted")
+        note.setWordWrap(True)
+        card.body.addWidget(note)
+        return card

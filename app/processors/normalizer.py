@@ -55,3 +55,26 @@ def title_similarity(a: str | None, b: str | None) -> float:
     if not na or not nb:
         return 0.0
     return SequenceMatcher(None, na, nb).ratio()
+
+
+# Duyuru başlıklarındaki "olay" ifadeleri: aynı programın farklı duyurularını ayırt etmez.
+_ANNOUNCEMENT_SUFFIXES = (
+    "cagrisi acildi", "cagrilari acildi", "cagrisi yayinlandi", "cagrilari yayinlandi", "cagrisi",
+    "cagrilari", "basvurulari basladi", "basvurulari acildi", "basvurulari", "basvuruya acildi",
+    "basvuru suresi uzatildi", "basvurularinin suresi uzatildi", "cagrilarinin suresi uzatildi",
+    "cagrisinin suresi uzatildi", "cagrilarinin basvuru suresi uzatildi", "suresi uzatildi", "uzatildi",
+    "acildi", "yayinlandi", "basladi", "duyurusu", "hakkinda duyuru",
+)
+
+
+def core_title(title: str | None) -> str:
+    """Duyuru eki atılmış başlık: '2209-A ... Çağrısı Açıldı' ile '... Süresi Uzatıldı' aynı çekirdeği verir."""
+    t = normalize_text(title)
+    changed = True
+    while changed:
+        changed = False
+        for suf in sorted(_ANNOUNCEMENT_SUFFIXES, key=len, reverse=True):
+            if t.endswith(" " + suf) or t == suf:
+                t = t[: -len(suf)].strip()
+                changed = True
+    return t

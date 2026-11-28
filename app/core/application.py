@@ -18,9 +18,11 @@ log = get_logger("application")
 @dataclass
 class AppContext:
     db: Database
+    matcher: object | None = None          # app.ai.matcher.MatchingEngine
+    matching_service: object | None = None  # olaylarla otomatik yeniden puanlama
 
 
-def bootstrap(database_url: str | None = None, seed: bool = True) -> AppContext:
+def bootstrap(database_url: str | None = None, seed: bool = True, services: bool = True) -> AppContext:
     config.ensure_dirs()
     setup_logging(config.LOGS_DIR)
     db = Database(database_url or config.database_url())
@@ -37,5 +39,12 @@ def bootstrap(database_url: str | None = None, seed: bool = True) -> AppContext:
             for src in SourceRepository(s).list():
                 if src.key != "manual":
                     src.integration_verified = src.key in COLLECTORS
+    ctx = AppContext(db=db)
+    if services:
+        from app.ai.matcher import MatchingEngine, MatchingService
+
+        ctx.matcher = MatchingEngine(db)
+        ctx.matching_service = MatchingService(ctx.matcher)
+        ctx.matching_service.attach()
     log.info("%s %s başlatıldı. Veri klasörü: %s", config.APP_NAME, config.APP_VERSION, config.DATA_DIR)
-    return AppContext(db=db)
+    return ctx

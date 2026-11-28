@@ -18,6 +18,7 @@ from app.ui.data import UIData
 from app.ui.pages.applications import ApplicationsPage
 from app.ui.pages.base import PlaceholderPage
 from app.ui.pages.dashboard import DashboardPage
+from app.ui.pages.for_you import ForYouPage
 from app.ui.pages.opportunities import OpportunitiesPage
 from app.ui.pages.opportunity_detail import OpportunityDetailDialog
 from app.ui.pages.portfolio import PortfolioPage
@@ -35,6 +36,7 @@ class MainWindow(QMainWindow):
         self.source_manager = source_manager
         self.bridge = EventBridge()
         self.bridge.scan_finished.connect(self._on_scan_finished)
+        self.bridge.matches_updated.connect(self._refresh_current)
         self._really_quit = False
         self._tray_hint_shown = False
         self.setWindowTitle(config.APP_NAME)
@@ -107,9 +109,7 @@ class MainWindow(QMainWindow):
             [C.ENTREPRENEURSHIP, C.RESEARCH_GRANT]))
         self._add("academy", "Akademi", OpportunitiesPage(
             d, "Akademi", "Eğitim, bootcamp, burs ve araştırma programları.", [C.EDUCATION, C.SCHOLARSHIP, C.RESEARCH]))
-        self._add("for_you", "Sana özel", PlaceholderPage(
-            d, "Sana özel", "Profiline ve projelerine göre puanlanmış fırsatlar.", "Aşama 5",
-            "Her fırsat için gerekçeli uygunluk puanı, ilgili projeler ve eksikler burada listelenecek."))
+        self._add("for_you", "Sana özel", ForYouPage(d))
         self._add("preparation", "Hazırlık merkezi", PlaceholderPage(
             d, "Hazırlık merkezi", "Yaklaşan ve tahmin edilen dönemler için hazırlık.", "Aşama 8",
             "Geçmiş dönemlere dayalı tahminler burada, resmî duyurulardan ayrı ve “tahmin” etiketiyle gösterilecek."))
@@ -135,6 +135,9 @@ class MainWindow(QMainWindow):
 
     def _on_scan_finished(self, summary) -> None:
         self.statusBar().showMessage(summary.message, 15000)
+        self._refresh_current()
+
+    def _refresh_current(self) -> None:
         page = self.stack.currentWidget()
         # Kullanıcı formda düzenleme yaparken sayfayı yenileme.
         if page is not self.pages.get("portfolio") and hasattr(page, "refresh"):

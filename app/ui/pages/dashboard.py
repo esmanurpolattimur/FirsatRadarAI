@@ -31,6 +31,7 @@ class DashboardPage(QWidget):
     def refresh(self) -> None:
         clear_layout(self.lay)
         d = self.data.dashboard()
+        self._last = d
         self.lay.addWidget(page_header("Genel bakış", f"{L.fmt_date(d.today)} · Son kaynak taraması: "
                                        f"{L.fmt_datetime(d.last_scan_at) if d.last_scan_at else 'henüz yapılmadı'}"))
         if d.demo_count:
@@ -136,12 +137,46 @@ class DashboardPage(QWidget):
         ll.addWidget(lbl)
         link.clicked.connect(lambda: self.navigate.emit("sources"))
         card.body.addWidget(link)
+        card.body.addStretch(1)
         return card
 
     def _coming_card(self) -> Card:
-        card = Card("Hazırlık merkezi ve AI önerileri")
-        card.body.addWidget(EmptyState(
-            "Henüz öneri yok",
-            "Kişisel uygunluk puanları Aşama 5'te, geçmiş döneme dayalı hazırlık tahminleri Aşama 8'de eklenecek."))
+        d = self._last
+        card = Card("Sana özel öneriler")
+        if not d.top_matches:
+            card.body.addWidget(EmptyState("Henüz öneri yok",
+                                           "Kaynak taraması yapıldığında fırsatlar profiline göre puanlanır."))
+        for r in d.top_matches:
+            row = ClickableRow()
+            lay = QHBoxLayout(row)
+            lay.setContentsMargins(8, 6, 8, 6)
+            from app.ui.pages.for_you import score_color
+
+            sc = QLabel(f"{r.match_score:.0f}")
+            sc.setFixedWidth(34)
+            sc.setStyleSheet(f"color: {score_color(r.match_score or 0, r.has_blockers)}; font-size: 13pt;"
+                             " font-weight: 700;")
+            lay.addWidget(sc)
+            text = QVBoxLayout()
+            text.setSpacing(1)
+            title = QLabel(r.title)
+            title.setStyleSheet("font-weight: 600;")
+            title.setWordWrap(True)
+            why = QLabel((r.match.reasons[0] if r.match and r.match.reasons else L.CATEGORY[r.category]))
+            why.setObjectName("Muted")
+            why.setWordWrap(True)
+            text.addWidget(title)
+            text.addWidget(why)
+            lay.addLayout(text, 1)
+            row.clicked.connect(lambda oid=r.id: self.open_opportunity.emit(oid))
+            card.body.addWidget(row)
+        link = ClickableRow()
+        ll = QHBoxLayout(link)
+        ll.setContentsMargins(8, 4, 8, 4)
+        lbl = QLabel("Bütün kişisel eşleşmeler →")
+        lbl.setStyleSheet(f"color: {t.BLUE};")
+        ll.addWidget(lbl)
+        link.clicked.connect(lambda: self.navigate.emit("for_you"))
+        card.body.addWidget(link)
         card.body.addStretch(1)
         return card

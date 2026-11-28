@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import object_session, selectinload
 
 from app.database.connection import Database
 from app.database.models import (
@@ -42,6 +42,18 @@ class DateRow:
 
 
 @dataclass
+class MatchInfo:
+    score: float
+    breakdown: dict[str, float]
+    reasons: list[str]
+    gaps: list[str]
+    blockers: list[str]
+    recommendation: str | None
+    related_projects: list[str]
+    requirements: list[tuple[str, str, str | None]]  # (tür, değer, kanıt)
+
+
+@dataclass
 class OpportunityRow:
     id: int
     title: str
@@ -68,6 +80,8 @@ class OpportunityRow:
     reward: str | None = None
     source_urls: list[tuple[str, bool]] = field(default_factory=list)
     dates: list[DateRow] = field(default_factory=list)
+    has_blockers: bool = False
+    match: MatchInfo | None = None
 
 
 @dataclass
@@ -116,6 +130,7 @@ class DashboardData:
     sources_unhealthy: list[SourceRow]
     last_scan_at: datetime | None
     demo_count: int
+    top_matches: list[OpportunityRow] = field(default_factory=list)
 
 
 class UIData:
@@ -137,7 +152,8 @@ class UIData:
         official_sources = [s for s in o.sources if s.is_official]
         primary = (o.official_url or (official_sources[0].url if official_sources else None)
                    or (o.sources[0].url if o.sources else ""))
-        best_match = max((m.score for m in o.matches if m.project_id is None), default=None)
+        general = next((m for m in o.matches if m.project_id is None), None)
+        best_match = general.score if general else None
         row = OpportunityRow(
             id=o.id, title=o.title, organization=o.organization, category=o.category,
             subcategory=o.subcategory, status=o.status, verification=o.verification,
@@ -145,7 +161,7 @@ class UIData:
             deadline_official=bool(deadline and deadline.is_official),
             official_url=o.official_url, application_url=o.application_url, primary_url=primary,
             source_count=len(o.sources), first_seen_at=o.first_seen_at, last_checked_at=o.last_checked_at,
-            is_demo=o.is_demo, match_score=best_match,
+            is_demo=o.is_demo, match_score=best_match, has_blockers=bool(general and general.hard_blockers),
         )
         if detail:
             from app.ui import labels as L
@@ -158,6 +174,15 @@ class UIData:
                 row.support += f" — {o.support_amount:,.0f} {o.support_currency or ''}".rstrip()
             row.reward = o.reward_description
             row.source_urls = [(s.url, s.is_official) for s in o.sources]
+            if general is not None:
+                from app.database.models import Project
+
+                names = {p.id: p.name for p in object_session(o).query(Project).all()}
+                row.match = MatchInfo(
+                    general.score, dict(general.score_breakdown or {}), list(general.reasons or []),
+                    list(general.gaps or []), list(general.hard_blockers or []), general.recommendation,
+                    [names[i] for i in general.related_project_ids or [] if i in names],
+                    [(r.requirement_type, r.value, r.evidence) for r in o.requirements])
             row.dates = [
                 DateRow(d.date_type, d.value, d.is_official, L.CONFIDENCE[d.confidence], d.source_url,
                         d.evidence, d.verified_at, d.superseded_at is not None)
@@ -174,6 +199,32 @@ class UIData:
             if categories:
                 q = q.where(Opportunity.category.in_(categories))
             return [self._to_row(o) for o in s.scalars(q)]
+
+    def for_you(self, *, include_inactive: bool = False, category=None, min_score: float = 0,
+                limit: int = 60) -> list[OpportunityRow]:
+        """Kişisel eşleşmeler, puana göre sıralı. Varsayılan: kapanmış ve engelli ilanlar hariç."""
+        from app.database.models import OpportunityMatch
+
+        with self.db.session() as s:
+            q = (select(Opportunity).join(OpportunityMatch, (OpportunityMatch.opportunity_id == Opportunity.id)
+                                          & OpportunityMatch.project_id.is_(None))
+                 .options(selectinload(Opportunity.dates), selectinload(Opportunity.sources),
+                          selectinload(Opportunity.matches), selectinload(Opportunity.requirements))
+                 .where(OpportunityMatch.score >= min_score)
+                 .order_by(OpportunityMatch.score.desc()))
+            if category is not None:
+                q = q.where(Opportunity.category.in_(category if isinstance(category, (list, tuple)) else [category]))
+            if not include_inactive:
+                q = q.where(Opportunity.status.notin_([OpportunityStatus.CLOSED, OpportunityStatus.CANCELLED]))
+            rows = []
+            for o in s.scalars(q):
+                row = self._to_row(o, detail=True)
+                if not include_inactive and row.has_blockers:
+                    continue
+                rows.append(row)
+                if len(rows) >= limit:
+                    break
+            return rows
 
     def opportunity_detail(self, opportunity_id: int) -> OpportunityRow | None:
         with self.db.session() as s:
@@ -196,7 +247,7 @@ class UIData:
             app_counts = dict(s.execute(select(Application.status, func.count()).group_by(Application.status)).all())
             sources = [x for x in src_repo.list() if x.key != "manual"]
             last_scan = s.scalar(select(func.max(ScanRun.finished_at)))
-            return DashboardData(
+            data = DashboardData(
                 today=today,
                 new_today=sum(1 for r in rows if r.first_seen_at >= start_of_day),
                 active_opportunities=sum(1 for r in rows if r.status in ACTIVE_STATUSES),
@@ -212,6 +263,8 @@ class UIData:
                 last_scan_at=last_scan.replace(tzinfo=timezone.utc) if last_scan and last_scan.tzinfo is None else last_scan,
                 demo_count=sum(1 for r in rows if r.is_demo),
             )
+        data.top_matches = self.for_you(limit=5)
+        return data
 
     # ------------------------------------------------------------------ #
     @staticmethod

@@ -32,6 +32,7 @@ from app.database.models import (
 )
 from app.processors.normalizer import (
     content_hash,
+    core_title,
     dedup_key,
     normalize_text,
     normalize_url,
@@ -108,6 +109,16 @@ class OpportunityRepository:
                         and title_similarity(cand.title, data.title) >= TITLE_SIMILARITY_THRESHOLD):
                     opp = cand
                     break
+        if opp is None and data.organization and data.period:
+            # Aynı kurumun aynı dönemdeki, duyuru eki farklı başlıkları (ör. "Çağrısı Açıldı" /
+            # "Süresi Uzatıldı") aynı fırsattır. Çekirdek başlık birebir aynı olmalıdır.
+            core = core_title(data.title)
+            if len(core) >= 12:
+                for cand in self.s.scalars(select(Opportunity).where(
+                        Opportunity.organization == data.organization, Opportunity.period == data.period)):
+                    if core_title(cand.title) == core:
+                        opp = cand
+                        break
 
         created = opp is None
         changed: list[str] = []

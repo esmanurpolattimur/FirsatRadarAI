@@ -53,7 +53,9 @@ class OpportunityTableModel(QAbstractTableModel):
             if col == 4:
                 return L.STATUS[r.status][0]
             if col == 5:
-                return f"{r.match_score:.0f}/100" if r.match_score is not None else "—"
+                if r.match_score is None:
+                    return "—"
+                return f"{r.match_score:.0f}" + (" ⚠" if r.has_blockers else "")
             if col == 6:
                 return L.VERIFICATION[r.verification][0]
             if col == 7:
@@ -65,11 +67,17 @@ class OpportunityTableModel(QAbstractTableModel):
                 return QColor(L.VERIFICATION[r.verification][1])
             if col == 3 and r.deadline and not r.deadline_official:
                 return QColor(t.AMBER)
+            if col == 5 and r.match_score is not None:
+                from app.ui.pages.for_you import score_color
+
+                return QColor(score_color(r.match_score, r.has_blockers))
         if role == Qt.ItemDataRole.ToolTipRole:
             if col == 0:
                 return f"{r.title}\n{r.primary_url}"
             if col == 7:
                 return f"{r.source_count} kaynak bağlantısı"
+            if col == 5 and r.has_blockers:
+                return "Zorunlu bir şart karşılanmıyor olabilir; ayrıntılara bakın."
             if col == 3 and r.deadline and not r.deadline_official:
                 return "Bu tarih resmî kaynaktan doğrulanmadı."
         if role == Qt.ItemDataRole.UserRole:  # sıralama anahtarı

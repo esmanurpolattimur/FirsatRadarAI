@@ -77,7 +77,8 @@ class DevpostCollector(BaseCollector):
                 amount = float(m.group(1))
             except ValueError:
                 amount = None
-        currency = "USD" if "$" in prize_text else ("EUR" if "€" in prize_text else None)
+        currency = next((code for sym, code in (("$", "USD"), ("€", "EUR"), ("£", "GBP"), ("₹", "INR"),
+                                                 ("₺", "TRY"), ("¥", "JPY")) if sym in prize_text), None)
 
         # Not: kayıtlı katılımcı sayısı her taramada değiştiği için saklanmaz; aksi halde
         # her tarama ilanı "güncellendi" sayar ve gereksiz bildirim üretir.

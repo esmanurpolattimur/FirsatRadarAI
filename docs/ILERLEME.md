@@ -130,4 +130,55 @@
   ayrı kayıt; metin benzerliğiyle birleştirme Aşama 5'te.
 - Tarama ve zamanlayıcı Linux'ta test edildi; Windows'ta arka plan davranışı henüz denenmedi.
 
-## Sıradaki: Aşama 5 — AI analiz ve eşleştirme
+## Aşama 5 — AI analiz ve eşleştirme ✅
+
+**Yöntem (planın 6.4 “ilk sürüm”ü; ağır yerel model yok)**
+- **İki dilli kavram sözlüğü** (`app/ai/lexicon.py`, 37 kavram): “bilgisayarlı görü”, “computer
+  vision”, “OpenCV” aynı kavrama eşlenir; Türkçe ekler ve İngilizce çoğullar tanınır, kısa
+  kısaltmalar (“ai”, “ml”) yalnızca tam kelime eşleşir. Alt kavramlar üst kavramı kapsar
+  (makine öğrenmesi → yapay zekâ).
+- **Şart çıkarımı** (`app/ai/requirements.py`): hedef kitle (lisans, yüksek lisans, doktora,
+  doktora sonrası, akademisyen, şirket/KOBİ, öğretmen, lise), sınıf, takım, vatandaşlık/ikamet,
+  yaş, İngilizce — her biri ilan metninden kanıt parçasıyla `opportunity_requirements`'a yazılır.
+- **Puanlama** (`app/ai/scorer.py`): plandaki 7 ölçüt ve ağırlıklar (ayarlardan değiştirilebilir).
+  Her ölçüt Türkçe gerekçe ve eksik üretir. Proje uyumunda kavram örtüşmesi + scikit-learn TF-IDF
+  kosinüs benzerliği.
+- **Zorunlu şart engelleri** puandan ayrı gösterilir ve puanı 25 ile sınırlar (ör. doktora/KOBİ
+  programları, yabancı ülke ikamet şartı). Yurt dışında yüz yüze etkinlikler gerekçesiyle 60 ile
+  sınırlanır (plan ağırlıklarında konum yalnızca 5 puan olduğu için).
+- Sonuçlar `opportunity_matches`'e yazılır: genel eşleşme + her ilgili proje için ayrı satır.
+- Yeni/güncellenen ilan ve profil/proje değişikliğinde otomatik yeniden puanlama (olay yolu).
+  230 ilan < 1 saniyede puanlanıyor.
+- Duyuru eki farklı başlıklar birleştiriliyor (“… Çağrısı Açıldı” + “… Süresi Uzatıldı” → tek
+  kayıt, son tarih geçmişi korunur; farklı dönemler ayrı kalır).
+
+**Arayüz ve komutlar**
+- “Sana özel” ekranı: puana göre sıralı kartlar (gerekçe, eksik, engel, ilgili projeler, öneri),
+  kategori ve en düşük puan filtresi; kapanan/engelli ilanlar varsayılan olarak gizli.
+- Fırsat detayında puan dökümü, çıkarılan şartlar ve kanıtları; listelerde “Uygunluk” sütunu
+  (engel varsa ⚠); panoda en uygun 5 fırsat.
+- `python main.py match -n 5`: plandaki 6.3 formatında çıktı.
+- 25 yeni test; toplam 123 test geçiyor.
+
+**Gerçek veriyle ayarlama sırasında bulunan ve düzeltilen hatalar**
+1. “Yüksek lisans bursu” içindeki “lisans burs” ve “doktora öğrencileri” içindeki “öğrenci”
+   yanlış eşleşiyordu → doktora/yüksek lisans programları lisans öğrencisine açık görünecekti.
+   Özel gruplar önce bulunup metinden çıkarılıyor.
+2. “STAR Lisans ve STAR Öğretmen” başlığında tek başına “Lisans” tanınmadığı için program
+   öğretmenlere özel sanılıp engelleniyordu.
+3. Profil “yapay zekâ” kelimesini içermediği için (beceriler: makine öğrenmesi, derin öğrenme…)
+   sistem “yapay zekâ becerin yok” diyordu → kavram kapsama kuralı.
+4. Her TÜBİTAK metninde geçen “araştırma” kelimesi yüzünden aynı proje her çağrıyla “uyumlu”
+   görünüyordu → genel kavramlar tek başına proje eşleşmesi saymıyor.
+5. Kavram kalıpları ekli/çoğul kelimeleri (“startups”, “girişimciler”, “yapay zekânın”)
+   kaçırıyordu.
+
+**Bilinen kısıtlar**
+- Puanlar ilan metninden kural tabanlı çıkarıma dayanır; metinde olmayan şart bilinemez.
+  TÜBİTAK açıklamaları 1500 karakterle sınırlı olduğu için bazı şartlar görünmeyebilir.
+- Hedef kitle başlıkta değil yalnızca metinde geçiyorsa engel üretilmez; “doğrulanmalı” denir.
+- 7 başlangıç projesinin açıklama/teknoloji bilgileri boş olduğu için proje uyumu şu an çoğunlukla
+  proje adı ve alanlarından hesaplanıyor.
+- LLM ile ilan analizi (V1.5) henüz yok.
+
+## Sıradaki: Aşama 6 — Bildirim sistemi

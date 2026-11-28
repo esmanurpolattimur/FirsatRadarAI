@@ -29,6 +29,7 @@ class EventBridge(QObject):
 
     scan_finished = Signal(object)
     data_changed = Signal()
+    matches_updated = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -36,6 +37,7 @@ class EventBridge(QObject):
             "scan.finished": lambda summary, **_: self.scan_finished.emit(summary),
             "opportunity.created": lambda **_: self.data_changed.emit(),
             "opportunity.updated": lambda **_: self.data_changed.emit(),
+            "matches.updated": lambda **_: self.matches_updated.emit(),
         }
         for event, handler in self._handlers.items():
             bus.subscribe(event, handler)

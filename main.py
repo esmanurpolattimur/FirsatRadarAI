@@ -8,6 +8,7 @@ Kullanım:
     python main.py demo [--remove]  # DEMO kayıtları ekle/sil (gerçek ilan değildir)
     python main.py scan [kaynak]    # kaynakları tara (ör. scan tubitak); --due: yalnızca vadesi gelenler
     python main.py add-link URL     # bir ilan bağlantısını elle ekle
+    python main.py match [-n 5]     # uygunluk puanlarını hesapla, en uygun fırsatları göster
 """
 
 from __future__ import annotations
@@ -39,6 +40,30 @@ def _summary(ctx) -> None:
         print(f"Fırsatlar: {sum(counts.values())}")
 
 
+def _print_matches(ctx, n: int, show_all: bool) -> None:
+    from sqlalchemy import select
+
+    from app.ai.recommendation import format_match
+    from app.database.models import Opportunity, OpportunityMatch, OpportunityStatus, Project
+    from app.database.repository import SettingsRepository
+
+    print(f"{ctx.matcher.match()} fırsat puanlandı.\n")
+    with ctx.db.session() as s:
+        tz = SettingsRepository(s).get("timezone")
+        names = dict(s.execute(select(Project.id, Project.name)).all())
+        q = (select(OpportunityMatch, Opportunity).join(Opportunity)
+             .where(OpportunityMatch.project_id.is_(None)).order_by(OpportunityMatch.score.desc()))
+        shown = 0
+        for m, o in s.execute(q):
+            if not show_all and (m.hard_blockers or o.status in (OpportunityStatus.CLOSED, OpportunityStatus.CANCELLED)):
+                continue
+            print(format_match(o, m, names, tz))
+            print("\n" + "-" * 72 + "\n")
+            shown += 1
+            if shown >= n:
+                break
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="firsatradar")
     sub = parser.add_subparsers(dest="cmd")
@@ -53,6 +78,9 @@ def main(argv: list[str] | None = None) -> int:
     sc.add_argument("--due", action="store_true", help="Yalnızca vadesi gelen kaynaklar")
     al = sub.add_parser("add-link", help="Bir ilan bağlantısını elle ekle")
     al.add_argument("url")
+    mt = sub.add_parser("match", help="Uygunluk puanlarını hesapla ve en uygun fırsatları göster")
+    mt.add_argument("-n", type=int, default=5, help="Gösterilecek fırsat sayısı")
+    mt.add_argument("--all", action="store_true", help="Kapanmış ve engelli fırsatları da göster")
     args = parser.parse_args(argv)
 
     ctx = bootstrap()
@@ -84,6 +112,10 @@ def main(argv: list[str] | None = None) -> int:
                     print("   -", e)
             if not results:
                 print("Taranacak kaynak yok.")
+            if ctx.matching_service:
+                ctx.matching_service.flush_now()  # çıkmadan önce yeni ilanları puanla
+        elif args.cmd == "match":
+            _print_matches(ctx, args.n, args.all)
         elif args.cmd == "demo":
             from app.seed.demo_data import load_demo, remove_demo
 

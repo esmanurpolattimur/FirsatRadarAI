@@ -6,5 +6,7 @@ PySide6>=6.7
 APScheduler>=3.10,<4
 requests>=2.32
 beautifulsoup4>=4.12
+# Eşleştirme (TF-IDF, kosinüs benzerliği)
+scikit-learn>=1.5
 # Test
 pytest>=8

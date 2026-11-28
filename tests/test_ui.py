@@ -173,3 +173,25 @@ def test_sources_page_scan_button_runs_in_background(qapp, db):
     assert page.scan_all.isEnabled()
     assert "1 yeni" in win.statusBar().currentMessage()
     win.close()
+
+
+def test_for_you_page_and_detail_show_match(qapp, db):
+    from app.ai.matcher import MatchingEngine
+
+    with db.session() as s:
+        load_demo(s, date.today())
+    MatchingEngine(db).match()
+    data = UIData(db)
+    win = MainWindow(data)
+    win.navigate_to("for_you")
+    page = win.pages["for_you"]
+    page.min_score.setValue(0)
+    page.include_inactive.setChecked(True)
+    assert "fırsat" in page.count.text() and not page.count.text().startswith("0")
+    row = data.for_you(include_inactive=True)[0]
+    assert row.match is not None and row.match.breakdown
+    detail = data.opportunity_detail(row.id)
+    assert detail.match.score == row.match_score
+    OpportunityDetailDialog(detail, "Europe/Istanbul", win).close()
+    assert data.dashboard().top_matches is not None
+    win.close()

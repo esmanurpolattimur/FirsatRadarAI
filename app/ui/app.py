@@ -48,6 +48,11 @@ def run_gui(ctx: AppContext) -> int:
     if window.tray is None:
         app.setQuitOnLastWindowClosed(True)
     scheduler.start()
+    if ctx.matcher is not None:
+        # Açılışta puanları güncelle (profil veya kurallar değişmiş olabilir); arayüzü bekletmez.
+        import threading
+
+        threading.Thread(target=ctx.matcher.match, name="initial-match", daemon=True).start()
     try:
         return app.exec()
     finally:
