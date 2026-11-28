@@ -76,7 +76,7 @@ class SourceManager:
         """Adaptörü olan kaynakları doğrulanmış, olmayanları bekliyor olarak işaretler."""
         with self.db.session() as s:
             for src in SourceRepository(s).list():
-                if src.key == MANUAL_SOURCE_KEY:
+                if src.key in (MANUAL_SOURCE_KEY, "tubitak_archive"):
                     continue
                 src.integration_verified = src.key in self.collectors
 

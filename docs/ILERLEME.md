@@ -276,4 +276,65 @@
   elle eklenir).
 - Tahmini dönemler takvimde yok (Aşama 8'de “Hazırlık merkezi”nde ayrı gösterilecek).
 
-## Sıradaki: Aşama 8 — Geçmiş dönem tahmin sistemi
+## Aşama 8 — Geçmiş dönem tahmin sistemi ✅
+
+**Veri: gerçek resmî geçmiş**
+- TÜBİTAK duyuru arşivi (liste sayfaları, 2018'e kadar 118 sayfa) taranır; yalnızca
+  “… Açıldı / Yayınlandı / Başladı” duyuruları alınır (sonuç, süre uzatma vb. hariç).
+  Yayın tarihi o dönemin resmî açılış tarihi olarak, duyuru bağlantısıyla `historical_events`'e
+  yazılır. İlk taramada **732 açılış duyurusu, 449 program** (64'ünde ≥3 dönem). Sonraki
+  taramalar artımlıdır (bilinen kayıtlara ulaşınca durur), haftada bir.
+- Program kimliği TÜBİTAK program kodundan (2209-A, 2211…) ve dönem numarasından üretilir;
+  kodsuz başlıklarda yıl ve duyuru ekleri atılır.
+
+**Yöntem (`app/ai/prediction.py`)**
+- Tahmin = sonraki dönem + son 3 dönemdeki açılış gününün ortancası; aralık geçmiş yayılıma
+  göre (en az ±14, en çok ±45 gün). 2 yılda bir açılan programlar algılanır.
+- Tahmin **yapılmayan** durumlar: son kaydı eskimiş programlar (ör. 2209-A'nın 2022'de biten
+  “2. dönem” yapısı) ve aynı yıl içinde düzensiz çok sayıda açılışı olan programlar (ör. 1007).
+- Beklenen pencere duyurusuz geçtiyse sonraki döneme kaydırılır ve güven düşük olur.
+- Güven: ≥4 dönem + yayılım ≤14 gün + yakın tarihli kayıt → yüksek; ≥3 dönem + yayılım ≤30
+  gün → orta; diğerleri düşük. **Tek dönemden asla yüksek güven çıkmaz.**
+- Her tahminde “Tahmin: Geçmiş dönemlere dayalıdır. Resmî başvuru tarihi değildir.” uyarısı ve
+  gerekçe notları; gerçek duyuru görülünce `actual_date` ve gün cinsinden hata kaydedilir.
+
+**Geriye dönük test (doğruluk ölçümü)**
+- Her programın son dönemi, önceki dönemlerinden tahmin edilip gerçek açılış tarihiyle
+  karşılaştırıldı (39 program):
+
+  | | Örnek | Gerçek tarih aralıkta |
+  |---|---|---|
+  | Genel | 39 | %62 (ortanca hata 13 gün, ortalama 41 gün) |
+  | Düşük güven | 24 | %58 |
+  | Orta güven | 12 | %67 |
+  | Yüksek güven | 3 | %67 |
+
+- Parametreler bu testle seçildi: tüm yılların ortancası yerine son 3 yıl (ortanca hata 19 → 13
+  gün), en az ±14 gün aralık. İlk denenen güven kuralında “orta” güvenin isabeti (%53) “düşük”ten
+  (%59) kötüydü; güven artınca isabetin de arttığı kural seçildi. Büyük hatalar program
+  takviminin değiştiği yıllardan geliyor (ör. 2223/2224 3. dönemi 2026'da Haziran'dan Ekim'e
+  kaydı) — bu tür değişiklikler geçmişten öngörülemez.
+- Örneklem küçük olduğu için ölçülen isabet oranları Hazırlık merkezinde de gösteriliyor.
+
+**Kişiselleştirme, arayüz, bildirim**
+- Tahminler profile göre puanlanır (programın en son ilanının eşleşme puanı veya program adı
+  üzerinden); doktora/KOBİ gibi engelli programlar varsayılan olarak gizli. 232 tahminin 19'u
+  “bana uygun” (12 ay içinde).
+- Hazırlık merkezi: TAHMİN etiketi, aralık, güven + o güvenin ölçülen isabeti, geçmiş resmî
+  duyuru bağlantıları, hazırlık görevleri (“Hazırlığa başla” ile takip), uyarı metni; süre ve
+  güven filtresi; “Geçmişi güncelle”. Tahminler takvime eklenmez.
+- “HAZIRLIK ZAMANI” bildirimi (bölüm 7.2 metni): uygun ve orta/yüksek güvenli (veya hazırlığına
+  başlanmış) tahminlerde, tahmini açılıştan 45 gün önce, bir kez.
+- `python main.py predict --refresh --accuracy`; zamanlayıcı 6 saatte bir tahminleri günceller,
+  arşivi haftada bir tarar.
+- 21 yeni test; toplam 171 test geçiyor.
+
+**Bilinen kısıtlar**
+- Geçmiş veri şimdilik yalnızca TÜBİTAK. TEKNOFEST takvimi görsel olduğu için, Devpost
+  etkinlikleri ise genelde tekrar etmediği için kullanılamıyor.
+- Aynı program yıllar içinde farklı adlarla duyurulmuşsa (ör. “Kamu Yapay Zekâ Ekosistemi” /
+  “1711 – Yapay Zekâ Ekosistem”) ayrı programlar sanılabiliyor.
+- Yalnızca başvuru açılış tarihi tahmin ediliyor; son başvuru tarihi tahmini yok (liste
+  sayfalarında yok, detay sayfaları çok dönemli tablolar içeriyor).
+
+## Sıradaki: Aşama 9 — Test ve hata düzeltme

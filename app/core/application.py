@@ -38,7 +38,7 @@ def bootstrap(database_url: str | None = None, seed: bool = True, services: bool
 
         with db.session() as s:
             for src in SourceRepository(s).list():
-                if src.key != "manual":
+                if src.key not in ("manual", "tubitak_archive"):  # bunlar ilan toplayıcısı değildir
                     src.integration_verified = src.key in COLLECTORS
     ctx = AppContext(db=db)
     if services:

@@ -24,6 +24,7 @@ from app.ui.pages.notifications_page import NotificationsPage
 from app.ui.pages.opportunities import OpportunitiesPage
 from app.ui.pages.opportunity_detail import OpportunityDetailDialog
 from app.ui.pages.portfolio import PortfolioPage
+from app.ui.pages.preparation import PreparationPage
 from app.ui.pages.settings_page import SettingsPage
 from app.ui.pages.sources import SourcesPage
 from app.ui.workers import EventBridge
@@ -120,9 +121,7 @@ class MainWindow(QMainWindow):
         self._add("academy", "Akademi", OpportunitiesPage(
             d, "Akademi", "Eğitim, bootcamp, burs ve araştırma programları.", [C.EDUCATION, C.SCHOLARSHIP, C.RESEARCH]))
         self._add("for_you", "Sana özel", ForYouPage(d, self.app_manager))
-        self._add("preparation", "Hazırlık merkezi", PlaceholderPage(
-            d, "Hazırlık merkezi", "Yaklaşan ve tahmin edilen dönemler için hazırlık.", "Aşama 8",
-            "Geçmiş dönemlere dayalı tahminler burada, resmî duyurulardan ayrı ve “tahmin” etiketiyle gösterilecek."))
+        self._add("preparation", "Hazırlık merkezi", PreparationPage(d, self.source_manager))
         self._add("calendar", "Takvim", CalendarPage(d))
         self._add("applications", "Başvurularım", ApplicationsPage(d, self.app_manager))
         self._add("portfolio", "Profil ve projeler", PortfolioPage(d))

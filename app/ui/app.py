@@ -59,7 +59,9 @@ def run_gui(ctx: AppContext, minimized: bool = False) -> int:
 
     app = create_qt_app()
     source_manager = SourceManager(ctx.db)
-    scheduler = SchedulerManager(source_manager, ctx.notifications)
+    from app.ai.prediction import PredictionEngine
+
+    scheduler = SchedulerManager(source_manager, ctx.notifications, PredictionEngine(ctx.db))
     window = MainWindow(UIData(ctx.db), source_manager, ctx.notifications)
     if ctx.notifications is not None:
         icon = config.CACHE_DIR / "ui" / "app_icon.png"

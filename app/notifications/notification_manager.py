@@ -164,7 +164,35 @@ class NotificationManager:
                 for r in due_reminders(s, now):
                     self._fire_reminder(s, r, names)
                 self._application_followups(s, now, cfg)
+                self._preparation(s, now, cfg)
             return self.deliver_pending()
+
+    PREPARATION_LEAD_DAYS = 45
+
+    def _preparation(self, s: Session, now: datetime, cfg: R.NotificationSettings) -> None:
+        """“Hazırlık zamanı” (bölüm 7.2): uygun programın tahmini açılışı yaklaşırken bir kez."""
+        from app.ai.prediction import list_predictions
+        from app.database.models import Confidence
+
+        today = now.astimezone(cfg.tz()).date()
+        for v in list_predictions(self.db, horizon_days=self.PREPARATION_LEAD_DAYS, min_relevance=cfg.min_score,
+                                  today=today):
+            started = bool(v.started_tasks)
+            if not started and v.confidence == Confidence.LOW:
+                continue
+            if today < v.start - timedelta(days=self.PREPARATION_LEAD_DAYS):
+                continue
+            name = v.program_name
+            tasks = [t for _, t, done in v.started_tasks if not done] if started else v.tasks
+            body = "\n".join([
+                f"{name[:90]} için yeni dönem çağrısı yaklaşabilir.",
+                "Henüz yeni dönem resmî olarak açıklanmadı.",
+                f"Tahmini açılış: {v.start:%d.%m.%Y} – {v.end:%d.%m.%Y}",
+                "Önerilen görevler:", *[f"{i}. {t}" for i, t in enumerate(tasks[:5], 1)],
+                "Tahmin: Geçmiş dönemlere dayalı. Resmî başvuru tarihi değildir.",
+            ])
+            self._create(s, T.PREPARATION, P.MEDIUM, "HAZIRLIK ZAMANI", body,
+                         f"prep:{v.program_key}:{v.target_period}")
 
     def _application_followups(self, s: Session, now: datetime, cfg: R.NotificationSettings) -> None:
         """Başvuru takibi (bölüm 8.1): günü gelen görevler ve gönderildiği onaylanmamış başvurular.

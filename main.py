@@ -9,6 +9,7 @@ Kullanım:
     python main.py scan [kaynak]    # kaynakları tara (ör. scan tubitak); --due: yalnızca vadesi gelenler
     python main.py add-link URL     # bir ilan bağlantısını elle ekle
     python main.py match [-n 5]     # uygunluk puanlarını hesapla, en uygun fırsatları göster
+    python main.py predict --refresh  # TÜBİTAK arşivinden geçmişi topla ve tahmin üret (--accuracy, --all)
     python main.py notify           # hatırlatmaları kontrol et (--test: deneme, --history N: geçmiş)
     python main.py --minimized      # pencere açmadan tepside başla (Windows açılışı için)
 """
@@ -22,6 +23,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import config
+from app.database.models import Confidence
 from app.core.application import bootstrap
 from app.database.repository import OpportunityRepository, SourceRepository, UserRepository
 
@@ -64,6 +66,28 @@ def _print_matches(ctx, n: int, show_all: bool) -> None:
             shown += 1
             if shown >= n:
                 break
+
+
+def _predict(ctx, args) -> None:
+    from app.ai.prediction import PredictionEngine, list_predictions
+    from app.collectors.http_client import PoliteHttpClient
+    from app.ui import labels as L
+
+    pe = PredictionEngine(ctx.db)
+    if args.refresh:
+        print("TÜBİTAK duyuru arşivi taranıyor (ilk seferde birkaç dakika sürebilir)…")
+        r = pe.refresh_history(PoliteHttpClient(requests_per_minute=40))
+        print(f"{r['pages']} sayfa, {r['records']} açılış duyurusu, {r['added']} yeni geçmiş kaydı. En eski: {r['oldest']}")
+    print(pe.predict_all())
+    if args.accuracy:
+        acc = pe.accuracy()
+        print(f"Geriye dönük test: {acc['backtest_count']} tahmin, ortalama hata {acc['backtest_mae']} gün, "
+              f"pencere isabeti %{acc['backtest_within']}")
+        for conf, (n, pct) in acc["by_confidence"].items():
+            print(f"  {L.CONFIDENCE[Confidence(conf)]:6} güven: {n} tahmin, %{pct} isabet")
+    for v in list_predictions(ctx.db, relevant_only=not args.all):
+        print(f"[TAHMİN] {v.start:%d.%m.%Y}–{v.end:%d.%m.%Y} · güven {L.CONFIDENCE[v.confidence]} · "
+              f"{v.history_count} geçmiş dönem · uygunluk {v.relevance:.0f} · {v.program_name[:80]}")
 
 
 def _notify(ctx, args) -> None:
@@ -110,6 +134,10 @@ def main(argv: list[str] | None = None) -> int:
     mt = sub.add_parser("match", help="Uygunluk puanlarını hesapla ve en uygun fırsatları göster")
     mt.add_argument("-n", type=int, default=5, help="Gösterilecek fırsat sayısı")
     mt.add_argument("--all", action="store_true", help="Kapanmış ve engelli fırsatları da göster")
+    pr = sub.add_parser("predict", help="Geçmiş dönemlere dayalı çağrı tahminleri")
+    pr.add_argument("--refresh", action="store_true", help="Önce TÜBİTAK duyuru arşivini tara")
+    pr.add_argument("--all", action="store_true", help="Uygunluğa bakmadan bütün tahminleri göster")
+    pr.add_argument("--accuracy", action="store_true", help="Geriye dönük test sonuçlarını göster")
     nt = sub.add_parser("notify", help="Hatırlatmaları kontrol et ve bekleyen bildirimleri göster")
     nt.add_argument("--test", action="store_true", help="Deneme bildirimi gönder")
     nt.add_argument("--history", type=int, metavar="N", help="Son N bildirimi listele")
@@ -150,6 +178,8 @@ def main(argv: list[str] | None = None) -> int:
             _print_matches(ctx, args.n, args.all)
         elif args.cmd == "notify":
             _notify(ctx, args)
+        elif args.cmd == "predict":
+            _predict(ctx, args)
         elif args.cmd == "demo":
             from app.seed.demo_data import load_demo, remove_demo
 

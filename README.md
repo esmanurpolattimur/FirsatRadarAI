@@ -7,10 +7,10 @@ puanlayan ve Windows bildirimi gönderen kişisel masaüstü asistanı.
 Ürün gereksinimleri: [docs/PROJE_PLANI.md](docs/PROJE_PLANI.md) ·
 Geliştirme durumu: [docs/ILERLEME.md](docs/ILERLEME.md)
 
-> **Durum:** Aşama 1–7 tamamlandı: altyapı ve veritabanı, masaüstü arayüzü,
+> **Durum:** Aşama 1–8 tamamlandı: altyapı ve veritabanı, masaüstü arayüzü,
 > profil ve proje portföyü, fırsat toplama (Devpost, TÜBİTAK, TEKNOFEST + elle
 > bağlantı), gerekçeli uygunluk puanlama, bildirimler ve hatırlatmalar, başvuru
-> takibi ve takvim.
+> takibi ve takvim, geçmiş dönemlere dayalı çağrı tahmini.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -34,6 +34,7 @@ python main.py scan              # hazır kaynakları tara (scan tubitak: tek ka
 python main.py add-link URL      # bir ilan bağlantısını elle ekle
 python main.py match -n 5        # en uygun 5 fırsatı gerekçeleriyle göster
 python main.py notify --test     # deneme bildirimi (notify --history 20: geçmiş)
+python main.py predict --refresh --accuracy  # TÜBİTAK arşivinden tahmin + doğruluk testi
 python main.py demo              # arayüzü denemek için DEMO kayıt ekler (--remove ile siler)
 python main.py backup            # data/backups altına yedek alır
 python main.py restore DOSYA.db  # önce mevcut veritabanını yedekler, sonra geri yükler
@@ -79,3 +80,5 @@ docs/            proje planı ve ilerleme raporu
 - Bir metinde birden fazla olası son tarih varsa tarih tahmin edilmez.
 - Uygunluk puanı her zaman gerekçeli ve kanıtlıdır; zorunlu şart engelleri puandan ayrı
   gösterilir ve puanı sınırlar.
+- Tahminler resmî tarihlerden ayrı tutulur, her zaman “TAHMİN” etiketi ve uyarıyla gösterilir;
+  tek dönemden yüksek güvenli tahmin yapılmaz ve yöntemin ölçülen isabeti açıkça yazılır.

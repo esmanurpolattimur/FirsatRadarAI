@@ -94,6 +94,9 @@ class SourcesPage(Page):
             self.status.setText("Önce tablodan bir kaynak seçin.")
             return
         src = self.rows[sel[0].row()]
+        if src.key == "tubitak_archive":
+            self.status.setText("Arşiv taraması Hazırlık merkezi ekranındaki “Geçmişi güncelle” ile yapılır.")
+            return
         if not src.integration_verified:
             self.status.setText(f"{src.name} için adaptör henüz yok; bu kaynak taranamaz.")
             return

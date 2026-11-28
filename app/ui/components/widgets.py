@@ -162,6 +162,9 @@ def clear_layout(layout) -> None:
     while layout.count():
         item = layout.takeAt(0)
         if item.widget():
-            item.widget().deleteLater()
+            w = item.widget()
+            w.hide()            # silme olay döngüsüne kalır; o ana kadar ekranda kalıntı bırakmasın
+            w.setParent(None)
+            w.deleteLater()
         elif item.layout():
             clear_layout(item.layout())

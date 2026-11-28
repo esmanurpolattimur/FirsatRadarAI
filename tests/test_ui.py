@@ -264,3 +264,24 @@ def test_track_from_detail_and_application_page_flow(qapp, db, monkeypatch):
     assert cal.events  # demo son tarihleri ve görevler
     win.navigate_to("dashboard")
     win.close()
+
+
+def test_preparation_page_shows_predictions(qapp, db):
+    from datetime import date as _d
+
+    from app.ai.prediction import PredictionEngine
+    from app.collectors.official_sources.tubitak_archive import HistoryRecord
+
+    pe = PredictionEngine(db)
+    t = "2205-Lisans Burs Programı {y} Yılı Yapay Zeka Öğrencileri Çağrısı Açıldı"
+    y0 = _d.today().year
+    pe.store_history([HistoryRecord("tubitak-2205", t.format(y=y), str(y), _d(y, 12, 20),
+                                    f"https://tubitak.gov.tr/{y}") for y in range(y0 - 3, y0)])
+    pe.predict_all()
+    win = MainWindow(UIData(db))
+    win.navigate_to("preparation")
+    page = win.pages["preparation"]
+    page.relevant.setChecked(False)
+    assert page.status.text().startswith("1 tahmin")
+    assert "geriye dönük" in page.summary.text().lower()
+    win.close()

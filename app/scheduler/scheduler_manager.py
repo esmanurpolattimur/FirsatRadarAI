@@ -22,9 +22,10 @@ FIRST_CHECK_DELAY_SECONDS = 30
 
 
 class SchedulerManager:
-    def __init__(self, source_manager: SourceManager, notifications=None) -> None:
+    def __init__(self, source_manager: SourceManager, notifications=None, predictions=None) -> None:
         self.sources = source_manager
         self.notifications = notifications  # NotificationManager (isteğe bağlı)
+        self.predictions = predictions      # PredictionEngine (isteğe bağlı)
         self.scheduler = BackgroundScheduler(timezone="UTC", job_defaults={"coalesce": True, "max_instances": 1,
                                                                            "misfire_grace_time": 3600})
 
@@ -38,6 +39,10 @@ class SchedulerManager:
             self.scheduler.add_job(self.notification_tick, "interval", minutes=1,
                                    next_run_time=datetime.now(timezone.utc) + timedelta(seconds=10),
                                    id="notifications", replace_existing=True)
+        if self.predictions is not None:
+            self.scheduler.add_job(self.prediction_refresh, "interval", hours=6,
+                                   next_run_time=datetime.now(timezone.utc) + timedelta(minutes=2),
+                                   id="predictions", replace_existing=True)
         self.scheduler.start()
         log.info("Zamanlayıcı başladı: %d dakikada bir vadesi gelen kaynaklar taranacak.", CHECK_INTERVAL_MINUTES)
 
@@ -47,6 +52,23 @@ class SchedulerManager:
                 log.info("Zamanlanmış tarama: %s", summary.message)
         except Exception:  # noqa: BLE001 - zamanlayıcı iş parçacığı ölmemeli
             log.exception("Zamanlanmış tarama hatası")
+
+    def prediction_refresh(self) -> None:
+        """Arşivi haftada bir (kaynak sıklığına göre) tarar; tahminleri her çalışmada günceller."""
+        try:
+            from app.ai.prediction import ARCHIVE_SOURCE_KEY
+
+            with self.sources.db.session() as s:
+                from app.database.repository import SourceRepository
+
+                src = SourceRepository(s).get_by_key(ARCHIVE_SOURCE_KEY)
+                due = src is None or src.last_success_at is None or \
+                    datetime.now(timezone.utc) - src.last_success_at >= timedelta(hours=src.scan_interval_hours)
+            if due:
+                self.predictions.refresh_history(self.sources.client)
+            self.predictions.predict_all()
+        except Exception:  # noqa: BLE001
+            log.exception("Tahmin güncellemesi hatası")
 
     def notification_tick(self) -> None:
         try:
