@@ -189,9 +189,11 @@ def test_daily_limit_suppresses_but_not_critical(db):
     _manager(db, Clock(at(TODAY, 9, 5))).tick()
     notes = _notes(db)
     delivered = [n for n in notes if n[3]]
-    # Öncelik sırası: kritik önce teslim edilir ve sınırı doldurur; yüksek öncelikliler bastırılır.
+    # Öncelik sırası: kritik önce teslim edilir ve sınırı doldurur. Son tarih hatırlatmaları
+    # kaybolmaz; bastırılmadan bekletilir (yarın, son tarih geçmediyse teslim edilir).
     assert [n[1] for n in delivered] == [P.CRITICAL]
-    assert sum(1 for n in notes if n[4] == "Günlük bildirim sınırı aşıldı") == 2
+    assert sum(1 for n in notes if n[4] == "Günlük bildirim sınırı aşıldı") == 0
+    assert sum(1 for n in notes if not n[3] and n[4] is None) == 2
     # Sınır dolduktan sonra gelen kritik bildirim yine de teslim edilir.
     with db.session() as s:
         _opp(s, title="Bugün de", deadline_days=0)
@@ -361,3 +363,45 @@ def test_autostart_registry_roundtrip():
     autostart.set_enabled(False, reg)
     autostart.set_enabled(False, reg)  # zaten kapalı: hata yok
     assert not autostart.is_enabled(reg)
+
+
+def test_low_priority_suppressed_by_daily_limit_and_zero_values(db):
+    nm = _manager(db, Clock(at(TODAY, 12)))
+    with db.session() as s:
+        SettingsRepository(s).set("notifications.daily_limit", 1)
+        SettingsRepository(s).set("notifications.reminder_hour", 0)
+    nm._on_scan_finished(SimpleNamespace(source_key="a", source_name="A", new=3, status=ScanStatus.SUCCESS))
+    nm._on_scan_finished(SimpleNamespace(source_key="b", source_name="B", new=3, status=ScanStatus.SUCCESS))
+    assert [n[4] for n in _notes(db)] == [None, "Günlük bildirim sınırı aşıldı"]
+    with db.session() as s:
+        cfg = nm.settings(s)
+    assert cfg.reminder_hour == 0  # 0 (gece yarısı) varsayılana dönmez
+
+
+def test_snooze_after_deadline_does_not_say_last_day(db):
+    clock = Clock(at(TODAY, 9, 5))
+    nm = _manager(db, clock)
+    with db.session() as s:
+        _opp(s, deadline_days=0)
+    nm.tick()
+    with db.session() as s:
+        nid = s.scalars(select(Notification.id)).one()
+    nm.snooze(nid, hours=48)
+    clock.t = at(TODAY + timedelta(days=2), 10)
+    nm.tick()
+    with db.session() as s:
+        last = s.scalars(select(Notification).order_by(Notification.id.desc())).first()
+    assert "Son başvuru tarihi geçti" in last.body and last.title == "Hatırlatma"
+
+
+def test_failed_delivery_can_be_recorded_later(db):
+    from app.notifications.notification_manager import record_delivery_failure
+
+    nm = _manager(db, Clock(at(TODAY, 12)))
+    nm.send_test()
+    with db.session() as s:
+        nid = s.scalars(select(Notification.id)).one()
+    record_delivery_failure(db, nid, OSError("tepsi yok"))
+    with db.session() as s:
+        n = s.get(Notification, nid)
+        assert n.delivered_at is None and "tepsi yok" in n.delivery_error

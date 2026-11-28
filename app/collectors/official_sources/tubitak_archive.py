@@ -60,7 +60,7 @@ def collect_archive(client: PoliteHttpClient, *, since: date, max_pages: int = 2
         except Exception as e:  # noqa: BLE001 - kısmi arşiv yine de kullanılabilir
             errors.append(f"Sayfa {page}: {e}")
             break
-        pages += 1
+        pages += 1  # yalnızca başarıyla okunan sayfalar sayılır
         if not entries:
             break
         batch = records_from_entries(entries)

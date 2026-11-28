@@ -3,10 +3,10 @@
 Yöntem
 - Her programın geçmiş açılış tarihleri, ait oldukları dönemin (yıl) başına
   göre gün farkı olarak ifade edilir; tahmin = sonraki dönem + ortanca fark.
-- Pencere genişliği geçmişteki yayılıma göre belirlenir (en az ±7 gün).
-- Güven (bölüm 7.2): az/yetersiz dönem → düşük; ≥3 benzer dönem (son yıllarda yayılım
-  ≤ 30 gün) → orta; düzenli takvim (≥4 dönem, yayılım ≤ 14 gün) + yakın tarihli resmî
-  kayıt → yüksek.
+- Pencere genişliği geçmişteki yayılıma göre belirlenir (en az ±14, en çok ±45 gün).
+- Güven (bölüm 7.2): az/yetersiz dönem → düşük; ≥3 benzer dönem (son 3 dönemde yayılım
+  ≤ 30 gün) → orta; düzenli takvim (son 4 dönem ardışık ve yayılım ≤ 14 gün) + yakın
+  tarihli resmî kayıt → yüksek.
   Tek dönemden asla yüksek güvenli tahmin yapılmaz.
 - Tahmin yapılmayan durumlar: son kaydı eskimiş programlar (yapı değişmiş
   olabilir) ve aynı yıl içinde düzensiz birden çok açılışı olan programlar.
@@ -85,7 +85,9 @@ def predict_program(h: ProgramHistory, today: date) -> PredictionResult | Skip:
     if not years:
         return Skip(h.key, "Geçmiş kayıt yok.")
     gaps = [b - a for a, b in zip(years, years[1:])]
-    cycle = max(1, round(statistics.median(gaps))) if gaps else 1
+    # Yalnızca bütün aralar ≥2 yılsa çok yıllık döngü kabul edilir; tek bir eksik yıl (ör. arşivden
+    # kaçan duyuru) yıllık programı "2 yılda bir" yapmamalıdır.
+    cycle = min(gaps) if gaps and min(gaps) >= 2 else 1
     last = years[-1]
     if today.year - last > STALE_CYCLES * cycle:
         return Skip(h.key, f"Son kayıt {last} yılında; program yapısı değişmiş olabilir.")
@@ -109,9 +111,14 @@ def predict_program(h: ProgramHistory, today: date) -> PredictionResult | Skip:
         notes.append("Beklenen dönemde duyuru görülmedi; bir sonraki dönem tahmin edildi.")
     n = len(first_per_year)
     recent = today.year - last <= cycle
+    # Yüksek güven için son 4 dönem ardışık (döngüye göre) ve hepsinde yayılım ≤ 14 gün olmalı.
+    last4_years = sorted(first_per_year)[-4:]
+    last4 = offsets[-4:]
+    regular4 = (len(last4_years) == 4 and all(b - a == cycle for a, b in zip(last4_years, last4_years[1:]))
+                and max(last4) - min(last4) <= 14)
     # Eşikler geriye dönük testle seçildi (bkz. docs/ILERLEME.md, Aşama 8): güven arttıkça ölçülen
     # isabet de artmalıdır. Gerçek isabet oranları arayüzde ayrıca gösterilir.
-    if n >= 4 and spread <= 14 and recent and not rolled:
+    if regular4 and recent and not rolled:
         conf = Confidence.HIGH
     elif n >= 3 and spread <= 30 and not rolled:
         conf = Confidence.MEDIUM
@@ -194,7 +201,10 @@ class PredictionEngine:
             self._finish(run_id, ScanStatus.FAILED, error=str(e))
             raise
         added = self.store_history(result.records)
-        status = ScanStatus.PARTIAL if result.errors else ScanStatus.SUCCESS
+        if result.errors and result.pages == 0:
+            status = ScanStatus.FAILED  # hiç sayfa okunamadı: başarı sayılmaz, yeniden denenir
+        else:
+            status = ScanStatus.PARTIAL if result.errors else ScanStatus.SUCCESS
         self._finish(run_id, status, found=len(result.records), new=added,
                      error="\n".join(result.errors) if result.errors else None)
         return dict(pages=result.pages, records=len(result.records), added=added, oldest=result.oldest,
@@ -239,7 +249,9 @@ class PredictionEngine:
 
     # ---------------- tahmin ----------------
     def predict_all(self) -> dict:
-        today = self.now().date()
+        from zoneinfo import ZoneInfo
+
+        today = self.now().astimezone(ZoneInfo("Europe/Istanbul")).date()
         made, skipped, resolved = 0, 0, 0
         histories = self.histories()
         with self.db.session() as s:
@@ -276,10 +288,25 @@ class PredictionEngine:
                 p.disclaimer = DISCLAIMER + (" " + " ".join(res.notes) if res.notes else "")
                 p.last_verified_at = utcnow()
                 made += 1
-            # Artık tahmin üretilemeyen (eskimiş/düzensiz) açık tahminleri kaldır.
+            # Artık tahmin üretilemeyen (eskimiş/düzensiz/ileri kaydırılmış) açık tahminleri kaldır.
+            # Kullanıcının hazırlığına başladığı tahminlerin görevleri yeni tahmine taşınır; yeni tahmin
+            # yoksa tahmin silinmez (görevler kaybolmasın).
+            from app.database.models import Task
+
             for p in s.scalars(select(Prediction).where(Prediction.actual_date.is_(None))):
-                if (p.program_key, p.target_period) not in active_keys:
-                    s.delete(p)
+                if (p.program_key, p.target_period) in active_keys:
+                    continue
+                tasks = list(s.scalars(select(Task).where(Task.prediction_id == p.id)))
+                if tasks:
+                    successor = s.scalar(select(Prediction).where(
+                        Prediction.program_key == p.program_key, Prediction.actual_date.is_(None),
+                        Prediction.id != p.id).order_by(Prediction.predicted_start))
+                    if successor is None:
+                        continue
+                    for t in tasks:
+                        t.prediction_id = successor.id
+                    s.flush()
+                s.delete(p)
         bus.publish("predictions.updated")
         log.info("Tahmin: %d üretildi, %d atlandı, %d gerçekleşti.", made, skipped, resolved)
         return dict(made=made, skipped=skipped, resolved=resolved)

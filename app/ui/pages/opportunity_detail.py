@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
 
 from app.ui import labels as L
 from app.ui import theme as t
-from app.ui.components.widgets import Badge, Card, LinkLabel, Notice, scroll_page, short_url
+from app.ui.components.widgets import TextLabel, esc, Badge, Card, LinkLabel, Notice, scroll_page, short_url
 from app.ui.data import OpportunityRow
 
 
@@ -25,7 +25,7 @@ class OpportunityDetailDialog(QDialog):
         lay.setContentsMargins(20, 18, 20, 18)
         lay.setSpacing(12)
 
-        title = QLabel(row.title)
+        title = TextLabel(row.title)
         title.setObjectName("PageTitle")
         title.setWordWrap(True)
         lay.addWidget(title)
@@ -50,7 +50,7 @@ class OpportunityDetailDialog(QDialog):
                              ("Destek", row.support or "Bilinmiyor"), ("Ödül / destek detayı", row.reward or "—"),
                              ("İlk görülme", L.fmt_datetime(row.first_seen_at, tz)),
                              ("Son kontrol", L.fmt_datetime(row.last_checked_at, tz))):
-            v = QLabel(value)
+            v = TextLabel(value)
             v.setWordWrap(True)
             k = QLabel(label)
             k.setObjectName("Muted")
@@ -60,7 +60,7 @@ class OpportunityDetailDialog(QDialog):
 
         if row.description:
             desc = Card("Açıklama")
-            d = QLabel(row.description)
+            d = TextLabel(row.description)
             d.setWordWrap(True)
             d.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             desc.body.addWidget(d)
@@ -78,7 +78,7 @@ class OpportunityDetailDialog(QDialog):
             line.setWordWrap(True)
             dates.body.addWidget(line)
             if x.evidence:
-                ev = QLabel(f"“{x.evidence}”")
+                ev = TextLabel(f"“{x.evidence}”")
                 ev.setObjectName("Muted")
                 ev.setWordWrap(True)
                 dates.body.addWidget(ev)
@@ -157,13 +157,13 @@ class OpportunityDetailDialog(QDialog):
                 h.setStyleSheet(f"color:{color}; font-weight:600; margin-top:6px;")
                 card.body.addWidget(h)
                 for it in items:
-                    lbl = QLabel("• " + it)
+                    lbl = TextLabel("• " + it)
                     lbl.setWordWrap(True)
                     card.body.addWidget(lbl)
         if m.related_projects:
-            card.body.addWidget(QLabel("<b>İlgili projeler:</b> " + ", ".join(m.related_projects)))
+            card.body.addWidget(QLabel("<b>İlgili projeler:</b> " + esc(", ".join(m.related_projects))))
         if m.recommendation:
-            rec = QLabel(f"<b>Öneri:</b> {m.recommendation}")
+            rec = QLabel(f"<b>Öneri:</b> {esc(m.recommendation)}")
             rec.setWordWrap(True)
             card.body.addWidget(rec)
         if m.requirements:
@@ -171,7 +171,7 @@ class OpportunityDetailDialog(QDialog):
             h.setStyleSheet("font-weight:600; margin-top:6px;")
             card.body.addWidget(h)
             for _type, value, evidence in m.requirements:
-                lbl = QLabel(f"• {value}" + (f" — <span style='color:{t.TEXT_MUTED}'>“{evidence}”</span>"
+                lbl = QLabel(f"• {esc(value)}" + (f" — <span style='color:{t.TEXT_MUTED}'>“{esc(evidence)}”</span>"
                                             if evidence else ""))
                 lbl.setTextFormat(Qt.TextFormat.RichText)
                 lbl.setWordWrap(True)

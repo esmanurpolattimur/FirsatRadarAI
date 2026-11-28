@@ -11,7 +11,7 @@ from app.ai.prediction import PredictionEngine, PredictionView, list_predictions
 from app.database.models import Confidence, Task
 from app.ui import labels as L
 from app.ui import theme as t
-from app.ui.components.widgets import Badge, Card, EmptyState, LinkLabel, Notice, clear_layout, page_header, scroll_page
+from app.ui.components.widgets import TextLabel, Badge, Card, EmptyState, LinkLabel, Notice, clear_layout, page_header, scroll_page
 from app.ui.data import UIData
 from app.ui.workers import TaskThread
 
@@ -29,7 +29,7 @@ class PredictionCard(Card):
         head.addWidget(Badge(f"Uygunluk {v.relevance:.0f}", t.BLUE))
         head.addStretch(1)
         self.body.addLayout(head)
-        title = QLabel(v.program_name)
+        title = TextLabel(v.program_name)
         title.setWordWrap(True)
         title.setStyleSheet("font-size: 11pt; font-weight: 600;")
         self.body.addWidget(title)
@@ -48,7 +48,7 @@ class PredictionCard(Card):
         meta.setWordWrap(True)
         self.body.addWidget(meta)
         for r in v.reasons[:2]:
-            lbl = QLabel("• " + r)
+            lbl = TextLabel("• " + r)
             lbl.setWordWrap(True)
             self.body.addWidget(lbl)
 
@@ -70,12 +70,12 @@ class PredictionCard(Card):
                 self.body.addWidget(cb)
         else:
             for i, task in enumerate(v.tasks, 1):
-                self.body.addWidget(QLabel(f"{i}. {task}"))
+                self.body.addWidget(TextLabel(f"{i}. {task}"))
             start = QPushButton("Hazırlığa başla (görevleri takip et)")
             start.setObjectName("Primary")
             start.clicked.connect(lambda: page.start(v.id))
             self.body.addWidget(start, alignment=Qt.AlignmentFlag.AlignLeft)
-        disc = QLabel(v.disclaimer)
+        disc = TextLabel(v.disclaimer)
         disc.setStyleSheet(f"color: {t.AMBER};")
         disc.setWordWrap(True)
         self.body.addWidget(disc)

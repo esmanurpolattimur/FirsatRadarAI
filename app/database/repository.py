@@ -52,6 +52,13 @@ _UPDATABLE_FIELDS = (
 )
 _UNKNOWN_VALUES = {None, "", "unknown", "other"}
 
+def _local_today() -> date:
+    """Kullanıcının yerel günü (UTC günü gece 00:00–03:00 arasında bir gün geride kalır)."""
+    from zoneinfo import ZoneInfo
+
+    return datetime.now(ZoneInfo("Europe/Istanbul")).date()
+
+
 # Durumların "kesinlik" sırası: resmî olmayan kaynak resmî durumu ezemez.
 _TERMINAL_STATUSES = {OpportunityStatus.CLOSED, OpportunityStatus.CANCELLED}
 
@@ -77,6 +84,7 @@ class UpsertResult:
 class OpportunityRepository:
     def __init__(self, session: Session) -> None:
         self.s = session
+        self.last_status_changes: list[tuple[int, OpportunityStatus, OpportunityStatus]] = []
 
     def get(self, opportunity_id: int) -> Opportunity | None:
         return self.s.get(Opportunity, opportunity_id)
@@ -178,11 +186,11 @@ class OpportunityRepository:
         # Başvuru başlangıcı geldiyse kaynağın gecikmiş "yakında" etiketi tarihten hesaplanan durumu ezmez.
         start = opp.current_date(DateType.APPLICATION_START)
         if (data.status == OpportunityStatus.UPCOMING and start is not None
-                and start.value <= utcnow().date() and opp.status != OpportunityStatus.UNKNOWN):
+                and start.value <= _local_today() and opp.status != OpportunityStatus.UNKNOWN):
             return False
         # Son tarihi geçmiş ilan, kaynak sayfası henüz güncellenmediği için yeniden açılmaz.
         if (opp.status == OpportunityStatus.CLOSED and data.status == OpportunityStatus.OPEN
-                and opp.deadline is not None and opp.deadline < utcnow().date()):
+                and opp.deadline is not None and opp.deadline < _local_today()):
             return False
         # Resmî olmayan kaynak, resmî olarak kapanmış/iptal edilmiş ilanı yeniden açamaz.
         if opp.status in _TERMINAL_STATUSES and not data.is_official_source:
@@ -320,6 +328,7 @@ class OpportunityRepository:
             elif start is not None and start.value <= today:
                 new = OpportunityStatus.OPEN
             if new != opp.status:
+                self.last_status_changes.append((opp.id, opp.status, new))
                 opp.status = new
                 changed += 1
         return changed
@@ -390,6 +399,8 @@ class SubmissionNotConfirmedError(ValueError):
     """Başvuru gönderildi bilgisi kullanıcı onayı olmadan kaydedilemez."""
 
 
+_STATUSES_BEFORE_SUBMISSION = {ApplicationStatus.DISCOVERED, ApplicationStatus.REVIEWING, ApplicationStatus.ELIGIBLE,
+                               ApplicationStatus.PREPARING}
 _STATUSES_AFTER_SUBMISSION = {ApplicationStatus.SUBMITTED, ApplicationStatus.ACCEPTED,
                               ApplicationStatus.REJECTED}
 
@@ -424,6 +435,10 @@ class ApplicationRepository:
         elif status in _STATUSES_AFTER_SUBMISSION and not app.submitted_confirmed_by_user:
             raise SubmissionNotConfirmedError(
                 "Kabul/ret durumu için önce başvurunun gönderildiği kullanıcı tarafından onaylanmalıdır.")
+        elif status in _STATUSES_BEFORE_SUBMISSION:
+            # Gönderim geri alındı: onay ve tarih geçersizleşir; kabul/ret için yeniden onay gerekir.
+            app.submitted_confirmed_by_user = False
+            app.submitted_at = None
         app.status_history = [*app.status_history, _history_entry(app.status, status, note)]
         app.status = status
 

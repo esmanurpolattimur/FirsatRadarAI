@@ -34,11 +34,21 @@ class _MainThreadNotifier(QObject):
 
     _show = Signal(object)
 
-    def __init__(self, inner) -> None:
+    def __init__(self, inner, db=None) -> None:
         super().__init__()
         self.inner = inner
+        self.db = db
         self.name = getattr(inner, "name", "notifier")
-        self._show.connect(self.inner.show, Qt.ConnectionType.QueuedConnection)
+        self._show.connect(self._deliver, Qt.ConnectionType.QueuedConnection)
+
+    def _deliver(self, toast) -> None:
+        try:
+            self.inner.show(toast)
+        except Exception as e:  # noqa: BLE001 - geçmişte "gösterilemedi" olarak görünsün
+            from app.notifications.notification_manager import record_delivery_failure
+
+            if self.db is not None:
+                record_delivery_failure(self.db, getattr(toast, "notification_id", None), e)
 
     def show(self, toast) -> None:
         self._show.emit(toast)
@@ -58,6 +68,17 @@ def run_gui(ctx: AppContext, minimized: bool = False) -> int:
     from app.scheduler.scheduler_manager import SchedulerManager
 
     app = create_qt_app()
+    # Tek kopya: iki kopya iki zamanlayıcı demektir (çift tarama, çift bildirim).
+    from PySide6.QtCore import QLockFile
+    from PySide6.QtWidgets import QMessageBox
+
+    lock = QLockFile(str(config.DATA_DIR / "firsatradar.lock"))
+    lock.setStaleLockTime(0)  # çöken kopyanın kilidi (süreç yoksa) kendiliğinden temizlenir
+    if not lock.tryLock(200):
+        if not minimized:
+            QMessageBox.information(None, config.APP_NAME,
+                                    "FırsatRadar AI zaten çalışıyor. Sistem tepsisindeki simgeden açabilirsiniz.")
+        return 0
     source_manager = SourceManager(ctx.db)
     from app.ai.prediction import PredictionEngine
 
@@ -67,7 +88,7 @@ def run_gui(ctx: AppContext, minimized: bool = False) -> int:
         icon = config.CACHE_DIR / "ui" / "app_icon.png"
         app_icon().pixmap(256, 256).save(str(icon))
         ctx.notifications.notifier = _MainThreadNotifier(
-            choose_notifier(window.tray, on_click=window.show_opportunity_from_notification, icon_path=icon))
+            choose_notifier(window.tray, on_click=window.show_opportunity_from_notification, icon_path=icon), ctx.db)
     if minimized and window.tray is not None:
         window.hide()
     else:
@@ -84,3 +105,4 @@ def run_gui(ctx: AppContext, minimized: bool = False) -> int:
         return app.exec()
     finally:
         scheduler.shutdown()
+        lock.unlock()

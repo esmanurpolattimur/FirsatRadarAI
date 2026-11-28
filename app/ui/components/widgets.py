@@ -11,6 +11,23 @@ from PySide6.QtWidgets import (
 from app.ui import theme as t
 
 
+class TextLabel(QLabel):
+    """Her zaman düz metin gösteren etiket. Kaynaktan gelen başlık/açıklama/kanıt için kullanılır:
+    QLabel varsayılan olarak "<" içeren metni HTML sanıp içeriği yutabilir ("Sınıf<3" → "Sınıf")."""
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setText(text)
+
+
+def esc(value) -> str:
+    """Zengin metin (RichText) içine yerleştirilen dış kaynaklı değerler için HTML kaçışı."""
+    import html as _html
+
+    return _html.escape("" if value is None else str(value), quote=False)
+
+
 class Card(QFrame):
     def __init__(self, title: str | None = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -74,7 +91,9 @@ class EmptyState(QWidget):
 
 class Notice(QLabel):
     def __init__(self, text: str) -> None:
-        super().__init__(text)
+        super().__init__()
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setText(text)
         self.setObjectName("Notice")
         self.setWordWrap(True)
 

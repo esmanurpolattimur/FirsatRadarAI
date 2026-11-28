@@ -21,6 +21,11 @@ from app.ui.data import UIData
 from app.ui.pages.base import Page
 
 
+def _num(st: dict, key: str, default):
+    value = st.get(key)
+    return default if value is None else value  # 0 geçerli bir değerdir
+
+
 def _time(value: str | None, default: str) -> QTime:
     t_ = QTime.fromString(value or default, "HH:mm")
     return t_ if t_.isValid() else QTime.fromString(default, "HH:mm")
@@ -144,10 +149,10 @@ class SettingsPage(Page):
         self.enabled.setChecked(bool(st["notifications.enabled"]))
         self.quiet_start.setTime(_time(quiet.get("start"), "23:00"))
         self.quiet_end.setTime(_time(quiet.get("end"), "08:00"))
-        self.daily_limit.setValue(int(st["notifications.daily_limit"] or 0))
-        self.min_score.setValue(int(st["notifications.min_match_score"] or 0))
-        self.reminder_hour.setValue(int(st.get("notifications.reminder_hour") or 9))
-        self.reminder_score.setValue(int(st.get("notifications.reminder_min_score") or 80))
+        self.daily_limit.setValue(int(_num(st, "notifications.daily_limit", 10)))
+        self.min_score.setValue(int(_num(st, "notifications.min_match_score", 70)))
+        self.reminder_hour.setValue(int(_num(st, "notifications.reminder_hour", 9)))
+        self.reminder_score.setValue(int(_num(st, "notifications.reminder_min_score", 80)))
         cats = st.get("notifications.categories") or {}
         for key, cb in self.categories.items():
             cb.setChecked(cats.get(key, True))
@@ -206,7 +211,11 @@ class SettingsPage(Page):
                                 ) != QMessageBox.StandardButton.Yes:
             return
         try:
-            self.data.db.restore(Path(path))
-            QMessageBox.information(self, "Geri yükleme", "Yedek geri yüklendi.")
+            safety = self.data.db.restore(Path(path), pre_restore_dir=config.BACKUP_DIR / "geri_yukleme_oncesi")
+            QMessageBox.information(
+                self, "Geri yükleme",
+                "Yedek geri yüklendi. Bütün ekranların ve zamanlanmış işlerin güncel veriyle çalışması için "
+                "uygulamayı kapatıp yeniden açın."
+                + (f"\n\nGeri yükleme öncesi verilerin şuraya yedeklendi:\n{safety}" if safety else ""))
         except Exception as e:  # noqa: BLE001
             QMessageBox.critical(self, "Geri yükleme başarısız", str(e))

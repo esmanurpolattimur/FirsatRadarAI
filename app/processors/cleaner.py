@@ -33,7 +33,7 @@ def strip_tags(fragment: str | None) -> str:
 
 
 def normalize_whitespace(text: str) -> str:
-    text = html.unescape(text).replace(" ", " ").replace("​", "")
+    text = html.unescape(text).replace(" ", " ").replace("\u200b", "")
     return re.sub(r"\s+", " ", text).strip()
 
 

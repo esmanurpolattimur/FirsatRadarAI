@@ -337,4 +337,21 @@
 - Yalnızca başvuru açılış tarihi tahmin ediliyor; son başvuru tarihi tahmini yok (liste
   sayfalarında yok, detay sayfaları çok dönemli tablolar içeriyor).
 
-## Sıradaki: Aşama 9 — Test ve hata düzeltme
+## Aşama 9 — Test ve hata düzeltme ✅
+
+Ayrıntılı rapor: [TEST_RAPORU.md](TEST_RAPORU.md).
+
+- Statik analiz (ruff): işlevsel bulgu yok; küçük temizlikler yapıldı.
+- Kodu yazmamış iki bağımsız inceleme: **20 doğrulanmış hata**, hepsi düzeltildi ve
+  `tests/test_regressions.py`'deki 24 testle korunuyor. En önemlileri: tepsi kapalıyken uygulamanın
+  kapanmaması, İngilizce Mart/Mayıs'ın tanınmaması (Devpost son tarihleri), başvuruyla ilgisiz
+  tarihlerin son başvuru sayılması, kaydedilmemiş yazıların arka plan yenilemesiyle silinmesi,
+  hazırlık görevlerinin silinmesi, çıkışta çökme.
+- Tek kopya kilidi, geri yükleme iyileştirmeleri, olay yağmurunda toplu sayfa yenileme.
+- Uçtan uca deneme (boş veritabanı → gerçek tarama → puanlama → bildirim → arşiv → tahmin) ve
+  60 saniyelik arayüz dayanıklılık denemesi: log'da hata yok.
+- **198 test, %88 kod kapsamı.**
+- Kabul kriterleri ve performans hedefleri dürüstçe tablolaştırıldı; Windows'a özgü maddeler
+  bu ortamda doğrulanamadı, kaynak sayısı hedefin (15+) altında (3).
+
+## Sıradaki: Aşama 10 — EXE paketleme

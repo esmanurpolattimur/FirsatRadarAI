@@ -42,7 +42,7 @@ AUDIENCE_LABELS = {
 }
 
 _ONLY = re.compile(r"(?:yalnizca|sadece|only)\s+([a-z ]{3,60}?)\s+(?:basvurabilir|basvuru yapabilir|eligible|can apply)")
-_GRADE = re.compile(r"(?:en az\s+)?([1-6])\s*(?:\.|nci|inci|uncu|ncu)?\s*sinif")
+_GRADE = re.compile(r"(en fazla\s+|en cok\s+)?((?:[1-6]\s*(?:nci|inci|uncu|ncu)?\s*(?:ve|veya|ile|ya da|-)?\s*)+)sinif")
 _LAST_YEAR = re.compile(r"son sinif|final year|senior students")
 _TEAM_SIZE = re.compile(r"(?:en az\s*(\d)\s*kisi|(\d)\s*(?:ile|-)\s*(\d)\s*kisi|team(?:s)? of (?:up to )?(\d)|(\d)\s*kisilik)")
 _TEAM = re.compile(r"\btakim(?:lar|la|lari)?\b|\bteam(?:s)?\b|\bekip\b")
@@ -121,9 +121,15 @@ def analyze(title: str, description: str | None) -> EligibilityAnalysis:
     if m := _LAST_YEAR.search(norm):
         a.last_year_only = True
         a.requirements.append(RequirementData("grade", "Son sınıf öğrencileri", None, _evidence(raw, m.group(0))))
-    elif m := _GRADE.search(norm):
-        a.grade_min = int(m.group(1))
-        a.requirements.append(RequirementData("grade", f"En az {a.grade_min}. sınıf", None, _evidence(raw, m.group(0))))
+    elif (m := _GRADE.search(norm)) and not m.group(1):
+        # "2., 3. ve 4. sınıf" → en küçük sınıf; "en fazla 4. sınıf" bir alt sınır değildir.
+        grades = [int(g) for g in re.findall(r"[1-6]", m.group(2))]
+        a.grade_min = min(grades)
+        if a.grade_min > 1:
+            a.requirements.append(RequirementData("grade", f"En az {a.grade_min}. sınıf", None,
+                                                  _evidence(raw, m.group(0))))
+        else:
+            a.grade_min = None
 
     if _INDIVIDUAL.search(norm) and not _TEAM.search(norm):
         a.team_required = False

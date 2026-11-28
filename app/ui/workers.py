@@ -4,24 +4,45 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from PySide6.QtCore import QObject, QThread, Signal
+import threading
+
+from PySide6.QtCore import QObject, Signal
 
 from app.core.event_bus import bus
 
 
-class TaskThread(QThread):
+class TaskThread(QObject):
+    """Uzun işi Python daemon iş parçacığında çalıştırır; sonucu Qt sinyaliyle ana iş parçacığına
+    iletir. QThread yerine daemon iş parçacığı kullanılır: tarama sürerken uygulamadan çıkılırsa
+    "QThread: Destroyed while thread is still running" çökmesi olmaz, iş sessizce sonlanır."""
+
     succeeded = Signal(object)
     failed = Signal(str)
 
     def __init__(self, fn: Callable[[], Any], parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.fn = fn
+        self._thread: threading.Thread | None = None
 
-    def run(self) -> None:  # arka plan iş parçacığı
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._run, name="ui-task", daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
         try:
-            self.succeeded.emit(self.fn())
+            result = self.fn()
         except Exception as e:  # noqa: BLE001
             self.failed.emit(str(e))
+            return
+        self.succeeded.emit(result)
+
+    def isRunning(self) -> bool:  # noqa: N802 - QThread ile uyumlu ad
+        return self._thread is not None and self._thread.is_alive()
+
+    def wait(self, msecs: int = 0) -> bool:
+        if self._thread is not None:
+            self._thread.join(msecs / 1000 if msecs else None)
+        return not self.isRunning()
 
 
 class EventBridge(QObject):

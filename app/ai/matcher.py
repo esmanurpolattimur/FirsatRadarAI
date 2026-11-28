@@ -215,6 +215,9 @@ class MatchingService:
             full, self._full = self._full, False
         if full:
             self._safe(self.engine.match)
+            if ids:
+                # Toplu puanlama sırasında gelen yeni ilanlar "çok uygun" bildirimi için ayrıca duyurulur.
+                bus.publish("matches.updated", opportunity_ids=ids)
         elif ids:
             self._safe(lambda: self.engine.match(ids))
 

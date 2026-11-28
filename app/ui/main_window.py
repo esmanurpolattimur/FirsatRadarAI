@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMenu,
@@ -16,7 +16,6 @@ from app.database.repository import SettingsRepository
 from app.ui.components.icons import app_icon
 from app.ui.data import UIData
 from app.ui.pages.applications import ApplicationsPage
-from app.ui.pages.base import PlaceholderPage
 from app.ui.pages.calendar_page import CalendarPage
 from app.ui.pages.dashboard import DashboardPage
 from app.ui.pages.for_you import ForYouPage
@@ -45,6 +44,12 @@ class MainWindow(QMainWindow):
         self.bridge.scan_finished.connect(self._on_scan_finished)
         self.bridge.matches_updated.connect(self._refresh_current)
         self.bridge.notifications_changed.connect(self._on_notifications_changed)
+        # Tarama sırasında yüzlerce "yeni ilan" olayı gelebilir: yenilemeyi tek seferde toplu yap.
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.setSingleShot(True)
+        self._refresh_timer.setInterval(800)
+        self._refresh_timer.timeout.connect(self._refresh_current)
+        self.bridge.data_changed.connect(self._refresh_timer.start)
         self._really_quit = False
         self._tray_hint_shown = False
         self.setWindowTitle(config.APP_NAME)
@@ -144,8 +149,12 @@ class MainWindow(QMainWindow):
 
     def _refresh_current(self) -> None:
         page = self.stack.currentWidget()
-        # Kullanıcı formda düzenleme yaparken sayfayı yenileme.
-        if page is not self.pages.get("portfolio") and hasattr(page, "refresh"):
+        # Kullanıcı formda düzenleme yaparken sayfayı yenileme (yazılanlar kaybolmasın).
+        if page in (self.pages.get("portfolio"), self.pages.get("settings")):
+            return
+        if getattr(page, "has_unsaved_input", lambda: False)():
+            return
+        if hasattr(page, "refresh"):
             try:
                 page.refresh()
             except Exception:
@@ -243,3 +252,6 @@ class MainWindow(QMainWindow):
             self.tray.hide()
         self.bridge.close()
         event.accept()
+        # Tepsiye küçültme kapalıysa pencereyi kapatmak uygulamadan çıkmak demektir; aksi halde
+        # setQuitOnLastWindowClosed(False) yüzünden görünmez bir süreç çalışmaya devam ederdi.
+        QApplication.quit()

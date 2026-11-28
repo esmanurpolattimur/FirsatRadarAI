@@ -5,12 +5,14 @@ girişimcilik, hibe ve burs fırsatlarını takip eden, uygunluğu gerekçeli
 puanlayan ve Windows bildirimi gönderen kişisel masaüstü asistanı.
 
 Ürün gereksinimleri: [docs/PROJE_PLANI.md](docs/PROJE_PLANI.md) ·
-Geliştirme durumu: [docs/ILERLEME.md](docs/ILERLEME.md)
+Geliştirme durumu: [docs/ILERLEME.md](docs/ILERLEME.md) ·
+Test raporu: [docs/TEST_RAPORU.md](docs/TEST_RAPORU.md)
 
 > **Durum:** Aşama 1–8 tamamlandı: altyapı ve veritabanı, masaüstü arayüzü,
 > profil ve proje portföyü, fırsat toplama (Devpost, TÜBİTAK, TEKNOFEST + elle
 > bağlantı), gerekçeli uygunluk puanlama, bildirimler ve hatırlatmalar, başvuru
-> takibi ve takvim, geçmiş dönemlere dayalı çağrı tahmini.
+> takibi ve takvim, geçmiş dönemlere dayalı çağrı tahmini; test ve hata düzeltme
+> (198 test, %88 kapsam). Sırada: Windows EXE paketleme.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 

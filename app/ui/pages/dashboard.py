@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWi
 from app.ui import labels as L
 from app.ui import theme as t
 from app.ui.components.widgets import (
+    TextLabel, esc,
     Badge, Card, ClickableRow, EmptyState, Notice, StatCard, clear_layout, page_header, scroll_page,
 )
 from app.ui.data import DashboardData, OpportunityRow, UIData
@@ -74,10 +75,10 @@ class DashboardPage(QWidget):
         lay.setContentsMargins(8, 6, 8, 6)
         text = QVBoxLayout()
         text.setSpacing(1)
-        title = QLabel(r.title)
+        title = TextLabel(r.title)
         title.setStyleSheet("font-weight: 600;")
         title.setWordWrap(True)
-        sub = QLabel(f"{r.organization or 'Kurum bilinmiyor'} · {L.CATEGORY[r.category]}")
+        sub = TextLabel(f"{r.organization or 'Kurum bilinmiyor'} · {L.CATEGORY[r.category]}")
         sub.setObjectName("Muted")
         text.addWidget(title)
         text.addWidget(sub)
@@ -161,10 +162,10 @@ class DashboardPage(QWidget):
             lay.addWidget(sc)
             text = QVBoxLayout()
             text.setSpacing(1)
-            title = QLabel(r.title)
+            title = TextLabel(r.title)
             title.setStyleSheet("font-weight: 600;")
             title.setWordWrap(True)
-            why = QLabel((r.match.reasons[0] if r.match and r.match.reasons else L.CATEGORY[r.category]))
+            why = TextLabel((r.match.reasons[0] if r.match and r.match.reasons else L.CATEGORY[r.category]))
             why.setObjectName("Muted")
             why.setWordWrap(True)
             text.addWidget(title)
@@ -201,7 +202,7 @@ class DashboardPage(QWidget):
             when.setFixedWidth(90)
             when.setStyleSheet(f"color: {t.RED if late else t.AMBER if task.due_date == today else t.TEXT_MUTED};"
                                " font-weight: 600;")
-            text = QLabel(f"{task.title} — <span style='color:{t.TEXT_MUTED}'>{app.opportunity_title}</span>")
+            text = QLabel(f"{esc(task.title)} — <span style='color:{t.TEXT_MUTED}'>{esc(app.opportunity_title)}</span>")
             text.setWordWrap(True)
             lay.addWidget(when)
             lay.addWidget(text, 1)

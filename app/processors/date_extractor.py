@@ -27,6 +27,8 @@ _EN_MONTHS = {
     "october": 10, "oct": 10, "november": 11, "nov": 11, "december": 12, "dec": 12,
 }
 _MONTHS = {**_EN_MONTHS, **_TR_MONTHS}
+# İngilizce "Ay Gün, Yıl" yolunda kabul edilen adlar ("mar" ve "may" Türkçe ile ortaktır).
+_EN_NAMES = set(_EN_MONTHS) | {"mar", "may"}
 _MONTH_RE = "|".join(sorted((re.escape(m) for m in _MONTHS), key=len, reverse=True))
 
 # 13 Ocak 2027 · 13-15 Ocak 2027 · 13 Ocak - 2 Şubat 2027
@@ -41,9 +43,14 @@ _MDY_TEXT = re.compile(
 _NUMERIC = re.compile(r"(?<![\d.])(?P<d>\d{1,2})[./](?P<m>\d{1,2})[./](?P<y>\d{4})(?![\d])")
 _ISO = re.compile(r"(?<!\d)(?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})(?!\d)")
 
-_DEADLINE_BEFORE = ("son başvuru", "son basvuru", "son tarih", "kapanış", "kapanis", "bitiş", "bitis",
-                    "deadline", "due", "closes", "close on", "submission", "until", "en geç", "en gec")
-_DEADLINE_AFTER = ("kadar", "tarihine kadar", "e kadar", "a kadar", "son gün")
+# Tek başına son başvuru anlamı taşıyan ifadeler (tarihten hemen önce, aynı ifadede).
+_DEADLINE_BEFORE = ("son başvuru", "son basvuru", "son tarih", "başvuru bitiş", "basvuru bitis",
+                    "başvuruların kapanış", "basvurularin kapanis", "çağrı kapanış", "cagri kapanis",
+                    "deadline", "applications close", "submissions due", "submission deadline", "apply by")
+# "… tarihine kadar" yalnızca öncesinde başvuru sözü geçiyorsa son başvurudur
+# ("projeler … tarihine kadar tamamlanmalıdır" bir son başvuru tarihi değildir).
+_DEADLINE_AFTER = ("kadar", "son gün")
+_APPLICATION_WORDS = ("başvuru", "basvuru", "application", "apply", "submission", "kayıt", "kayit", "registration")
 _START_BEFORE = ("başvurular başl", "başvuru başl", "açılış", "acilis", "başlangıç", "baslangic", "opens",
                  "open on", "starts", "start date", "registration opens")
 _START_AFTER = ("itibaren", "başlay", "başlıyor", "başlamıştır", "açıl")
@@ -93,7 +100,7 @@ def find_dates(text: str) -> list[tuple[date, int, int]]:
         taken.append((m.start(), m.end()))
 
     # İngilizce "Oct 30 - Dec 04, 2026": yıl yalnızca sonda olabilir.
-    eng = [m for m in _MDY_TEXT.finditer(text) if m.group("m").lower().rstrip(".") in _EN_MONTHS
+    eng = [m for m in _MDY_TEXT.finditer(text) if m.group("m").lower().rstrip(".") in _EN_NAMES
            and not any(m.start() < te and m.end() > ts for ts, te in taken)]
     for i, m in enumerate(eng):
         y = m.group("y")
@@ -106,7 +113,7 @@ def find_dates(text: str) -> list[tuple[date, int, int]]:
     # "Dec 01 - 03, 2026" biçimindeki ikinci gün
     for m in re.finditer(rf"\b(?P<m>{_MONTH_RE})\.?\s+(?P<d1>\d{{1,2}})\s*[-–]\s*(?P<d2>\d{{1,2}}),\s*(?P<y>\d{{4}})",
                          text, re.I):
-        if m.group("m").lower().rstrip(".") in _EN_MONTHS:
+        if m.group("m").lower().rstrip(".") in _EN_NAMES:
             y, mo = int(m.group("y")), _month(m.group("m"))
             add(_mk(y, mo, int(m.group("d1"))), m.start(), m.end("d1"))
             add(_mk(y, mo, int(m.group("d2"))), m.start("d2"), m.end())
@@ -118,10 +125,12 @@ def find_dates(text: str) -> list[tuple[date, int, int]]:
     return found
 
 
-def _sentence_window(text: str, start: int, end: int, before: int = 90, after: int = 45) -> tuple[str, str]:
-    b = text[max(0, start - before):start]
-    a = text[end:end + after]
-    # Önceki cümleye taşma (tablo metinleri nokta içermediği için yalnızca ". " ile kes)
+def _sentence_window(text: str, start: int, end: int, prev_end: int = 0, next_start: int | None = None,
+                     before: int = 90, after: int = 45) -> tuple[str, str]:
+    """Tarihin çevresi. Pencere önceki/sonraki tarihte ve cümle sınırında kesilir: bir anahtar
+    kelime yalnızca kendisine en yakın tarihe uygulanır."""
+    b = text[max(prev_end, start - before):start]
+    a = text[end:min(end + after, next_start if next_start is not None else len(text))]
     cut = b.rfind(". ")
     if cut != -1:
         b = b[cut + 2:]
@@ -133,10 +142,20 @@ def _sentence_window(text: str, start: int, end: int, before: int = 90, after: i
 
 def classify_dates(text: str) -> list[DateCandidate]:
     out = []
-    for value, s, e in find_dates(text):
-        before, after = _sentence_window(text, s, e)
+    found = find_dates(text)
+    for i, (value, s, e) in enumerate(found):
+        prev_end = found[i - 1][2] if i else 0
+        next_start = found[i + 1][1] if i + 1 < len(found) else None
+        if next_start is not None and next_start - e <= 4:
+            next_start = found[i + 2][1] if i + 2 < len(found) else None  # "20-22 Mart": aralığın iki ucu
+        before, after = _sentence_window(text, s, e, prev_end, next_start)
         near_before = before[-45:]
-        if any(k in after[:45] for k in _DEADLINE_AFTER) or any(k in before for k in _DEADLINE_BEFORE):
+        wide_before = text[max(prev_end, s - 140):s].lower()
+        cut = wide_before.rfind(". ")
+        if cut != -1:
+            wide_before = wide_before[cut + 2:]  # yalnızca aynı cümle
+        if any(k in before for k in _DEADLINE_BEFORE) or (
+                any(k in after[:45] for k in _DEADLINE_AFTER) and any(w in wide_before for w in _APPLICATION_WORDS)):
             kind = DateType.APPLICATION_DEADLINE
         elif any(k in after[:30] for k in _START_AFTER) or any(k in near_before for k in _START_BEFORE):
             kind = DateType.APPLICATION_START

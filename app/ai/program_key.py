@@ -34,7 +34,7 @@ def program_key(title: str, organization: str | None = "TÜBİTAK") -> str | Non
     donem = _DONEM.search(t)
     suffix = f"-donem{donem.group(1)}" if donem else ""
     m = _CODE.match(t)
-    if m:
+    if m and not (2000 <= int(m.group(1)) <= 2099):  # "2026 Yılı …" bir yıl, program kodu değil
         code = m.group(1) + (f"-{m.group(2)}" if m.group(2) else "")
         return f"{org}-{code}{suffix}"
     core = _YEAR.sub(" ", core_title(title))

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from PySide6.QtCore import QDate, Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDateEdit, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
@@ -14,7 +16,7 @@ from app.database.repository import SubmissionNotConfirmedError
 from app.portfolio.validation import ValidationError
 from app.ui import labels as L
 from app.ui import theme as t
-from app.ui.components.widgets import Badge, Card, EmptyState, LinkLabel, Notice, clear_layout, page_header, scroll_page
+from app.ui.components.widgets import TextLabel, Badge, Card, EmptyState, LinkLabel, Notice, clear_layout, page_header, scroll_page
 from app.ui.data import UIData
 
 STATUS_COLORS = {A.DISCOVERED: t.GRAY, A.REVIEWING: t.BLUE, A.ELIGIBLE: t.BLUE, A.PREPARING: t.PURPLE,
@@ -117,6 +119,16 @@ class ApplicationsPage(QWidget):
         root.addWidget(splitter, 1)
 
     # ------------------------------------------------------------------ #
+    def has_unsaved_input(self) -> bool:
+        """Not veya yeni görev alanında kaydedilmemiş yazı var mı (arka plan yenilemesi silmesin)."""
+        if self.current is None:
+            return False
+        try:
+            notes_dirty = self.notes.toPlainText().strip() != (self.current.notes or "").strip()
+            return notes_dirty or bool(self.new_task.text().strip())
+        except RuntimeError:  # bileşen silinmiş
+            return False
+
     def refresh(self, select_id: int | None = None) -> None:
         keep = select_id or (self.current.id if self.current else None)
         self.views = self.am.list(self.filter.currentData())
@@ -156,7 +168,7 @@ class ApplicationsPage(QWidget):
         today = self.am.today()
 
         head = Card()
-        title = QLabel(v.opportunity_title)
+        title = TextLabel(v.opportunity_title)
         title.setObjectName("PageTitle")
         title.setStyleSheet("font-size: 14pt;")
         title.setWordWrap(True)
@@ -183,7 +195,8 @@ class ApplicationsPage(QWidget):
         links.addStretch(1)
         head.body.addLayout(links)
         if v.submitted_at:
-            head.body.addWidget(QLabel(f"Başvuru gönderildi (senin onayınla): {L.fmt_datetime(v.submitted_at)}"))
+            head.body.addWidget(QLabel(f"Başvuru gönderildi (senin onayınla): "
+                                       f"{L.fmt_datetime(v.submitted_at, self.data.timezone())}"))
         self.detail.addWidget(head)
 
         # Durum
@@ -204,8 +217,10 @@ class ApplicationsPage(QWidget):
         self.status_msg.hide()
         st.body.addWidget(self.status_msg)
         if v.history:
+            tz = self.data.timezone()
             h = QLabel("Geçmiş: " + " → ".join(
-                f"{L.APPLICATION[A(e['to'])]} ({e['at'][:10]})" for e in v.history))
+                f"{L.APPLICATION[A(e['to'])]} ({L.fmt_datetime(datetime.fromisoformat(e['at']), tz)})"
+                for e in v.history))
             h.setObjectName("Muted")
             h.setWordWrap(True)
             st.body.addWidget(h)

@@ -20,7 +20,7 @@ from app.core.logger import get_logger
 from app.database.connection import Database
 from app.database.models import (
     Application, ApplicationStatus, Notification, NotificationPriority as P, NotificationType as T, Opportunity, OpportunityStatus, Project,
-    Reminder, ScanStatus, Source, VerificationStatus, utcnow,
+    Reminder, ScanStatus, Source, VerificationStatus,
 )
 from app.database.repository import SettingsRepository
 from app.notifications import notification_rules as R
@@ -44,8 +44,17 @@ class NotificationManager:
             "matches.updated": self._on_matches_updated,
             "opportunity.updated": self._on_opportunity_updated,
             "scan.finished": self._on_scan_finished,
-            "applications.changed": lambda **_: self.tick(),
+            "applications.changed": lambda **_: self._tick_in_background(),
         }
+
+    def _tick_in_background(self) -> None:
+        threading.Thread(target=self._safe_tick, name="notification-tick", daemon=True).start()
+
+    def _safe_tick(self) -> None:
+        try:
+            self.tick()
+        except Exception:  # noqa: BLE001
+            log.exception("Bildirim kontrolü hatası")
 
     def now(self) -> datetime:
         return self._now() if self._now else datetime.now(timezone.utc)
@@ -231,6 +240,11 @@ class NotificationManager:
         days = next((d for d, (t, _) in R.DEADLINE_REMINDERS.items() if t == r.reminder_type), None)
         if days is None:  # ertelenmiş ("daha sonra") hatırlatma
             priority = P.MEDIUM
+            today = self.now().astimezone(self.settings(s).tz()).date()
+            if opp.deadline is not None and opp.deadline < today:
+                title, body = "Hatırlatma", f"{opp.title}\nSon başvuru tarihi geçti ({opp.deadline:%d.%m.%Y})."
+                self._create(s, r.reminder_type, priority, title, body, f"reminder:{r.id}", opp.id, r.id)
+                return
             if opp.deadline is None:
                 title, body = "Hatırlatma", f"{opp.title}\nSon başvuru tarihi henüz doğrulanmadı."
                 self._create(s, r.reminder_type, priority, title, body, f"reminder:{r.id}", opp.id, r.id)
@@ -275,6 +289,8 @@ class NotificationManager:
                     n.suppressed_reason = "Son tarih geçti"
                     continue
                 if cfg.daily_limit and sent_today >= cfg.daily_limit and n.priority != P.CRITICAL:
+                    if n.notification_type in (T.DEADLINE_1D, T.DEADLINE_3D, T.DEADLINE_7D):
+                        continue  # kaybolmasın: yarın (son tarih geçmediyse) teslim edilir
                     n.suppressed_reason = "Günlük bildirim sınırı aşıldı"
                     continue
                 try:
@@ -301,7 +317,7 @@ class NotificationManager:
                 except OSError:
                     cal = None
         return Toast(title=n.title, body=n.body, priority=n.priority.value, opportunity_id=n.opportunity_id,
-                     url=url, calendar_file=cal)
+                     url=url, calendar_file=cal, notification_id=n.id)
 
     # ------------------------------------------------------------------ #
     # Kullanıcı işlemleri
@@ -339,9 +355,22 @@ class NotificationManager:
             if n is None:
                 return False
             try:
+                s.flush()
                 self.notifier.show(self._toast(n, None))
                 n.delivered_at = self.now()
                 return True
             except Exception as e:  # noqa: BLE001
                 n.delivery_error = str(e)[:500]
                 return False
+
+
+def record_delivery_failure(db: Database, notification_id: int | None, error: Exception) -> None:
+    """Arayüz iş parçacığında sonradan başarısız olan gösterimi kaydeder ("gönderildi" kalmasın)."""
+    if notification_id is None:
+        return
+    with db.session() as s:
+        n = s.get(Notification, notification_id)
+        if n is not None:
+            n.delivered_at = None
+            n.delivery_error = str(error)[:500]
+    bus.publish("notifications.changed")

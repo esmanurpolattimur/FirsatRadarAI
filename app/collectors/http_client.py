@@ -121,7 +121,9 @@ class PoliteHttpClient:
             return True
         parts = urlsplit(url)
         rp = self._robots_for(parts.scheme, parts.netloc)
-        return True if rp is None else rp.can_fetch(USER_AGENT, url)
+        # robots.txt ürün adına göre eşleşir; tam User-Agent'ın ilk parçası "Mozilla" olduğu için
+        # bu uygulamaya özel kurallar ("User-agent: FirsatRadarAI") ancak ürün adıyla uygulanır.
+        return True if rp is None else rp.can_fetch(config.APP_ID, url)
 
     # ------------------------------------------------------------------ #
     def get(self, url: str, params: dict | None = None, *, accept: str | None = None) -> Response:

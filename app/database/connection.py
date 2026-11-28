@@ -93,14 +93,15 @@ class Database:
         log.info("Veritabanı yedeklendi: %s", target)
         return target
 
-    def restore(self, backup_file: Path) -> None:
-        """Yedeği geri yükler. Mevcut veritabanının önce bir yedeği alınır."""
+    def restore(self, backup_file: Path, pre_restore_dir: Path | None = None) -> Path | None:
+        """Yedeği geri yükler. Mevcut veritabanının önce bir yedeği alınır ve yolu döner."""
         if self.path is None:
             raise RuntimeError("Yalnızca dosya tabanlı SQLite veritabanı geri yüklenebilir.")
         backup_file = Path(backup_file)
         _check_sqlite_file(backup_file)
+        safety = None
         if self.path.exists():
-            self.backup(self.path.parent / "pre_restore")
+            safety = self.backup(pre_restore_dir or (self.path.parent / "pre_restore"))
         self.engine.dispose()
         src = sqlite3.connect(backup_file)
         dst = sqlite3.connect(self.path)
@@ -110,6 +111,7 @@ class Database:
             dst.close()
             src.close()
         log.info("Veritabanı geri yüklendi: %s", backup_file)
+        return safety
 
     def dispose(self) -> None:
         self.engine.dispose()

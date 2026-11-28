@@ -146,28 +146,15 @@ class SourceManager:
                                                         errors=[f"Beklenmeyen hata: {e}"]))
 
             summary = ScanSummary(key, name, ScanStatus.SUCCESS, found=len(result.items), errors=list(result.errors))
-            created_ids, updated_ids = [], []
+            created_ids: list[int] = []
+            updated_ids: list[tuple] = []
             today = self.today()
-            with self.db.session() as s:
-                repo = OpportunityRepository(s)
-                source_id = SourceRepository(s).get_by_key(key).id
-                for item in result.items:
-                    report = validate(item, today)
-                    summary.errors.extend(f"{item.title[:60]}: {w}" for w in report.warnings)
-                    if not report.ok:
-                        continue
-                    up = repo.upsert(item, source_id=source_id)
-                    if report.suspicious:
-                        repo.mark_suspicious(up.opportunity, report.suspicious)
-                    if up.created:
-                        created_ids.append(up.opportunity.id)
-                    elif up.updated:
-                        updated_ids.append((up.opportunity.id, up.previous_status, list(up.changed_fields),
-                                            [c[0].value for c in up.date_changes]))
-                        log.debug("Güncellendi #%s: alanlar=%s tarihler=%s", up.opportunity.id,
-                                  up.changed_fields, up.date_changes)
-                closing = int(SettingsRepository(s).get("closing_soon_days") or 7)
-                repo.refresh_statuses(today, closing)
+            try:
+                status_changes = self._store(key, result, summary, today, created_ids, updated_ids)
+            except Exception as e:  # noqa: BLE001 - tarama kaydı "çalışıyor" durumunda takılı kalmasın
+                log.exception("Tarama sonuçları kaydedilemedi: %s", key)
+                return self._finish(run_id, ScanSummary(key, name, ScanStatus.FAILED, found=len(result.items),
+                                                        errors=[f"Sonuçlar kaydedilemedi: {e}"]))
             summary.new, summary.updated, summary.new_ids = len(created_ids), len(updated_ids), created_ids
             if summary.errors:
                 summary.status = ScanStatus.PARTIAL if result.items else ScanStatus.FAILED
@@ -177,9 +164,39 @@ class SourceManager:
             for oid, prev, fields, date_changes in updated_ids:
                 bus.publish("opportunity.updated", opportunity_id=oid, previous_status=prev,
                             changed_fields=fields, date_changes=date_changes)
+            # Tarihe göre durum değişiklikleri (ör. başvuru başladı → açık) de olay olarak yayınlanır.
+            touched = set(created_ids) | {u[0] for u in updated_ids}
+            for oid, old, new in status_changes:
+                if oid not in touched:
+                    bus.publish("opportunity.updated", opportunity_id=oid, previous_status=old,
+                                changed_fields=["status"], date_changes=[])
             return summary
         finally:
             self._lock.release()
+
+    def _store(self, key, result, summary, today, created_ids, updated_ids) -> list:
+        """Doğrular, kaydeder, durumları tarihe göre günceller. Durum değişikliklerini döner."""
+        with self.db.session() as s:
+            repo = OpportunityRepository(s)
+            source_id = SourceRepository(s).get_by_key(key).id
+            for item in result.items:
+                report = validate(item, today)
+                summary.errors.extend(f"{item.title[:60]}: {w}" for w in report.warnings)
+                if not report.ok:
+                    continue
+                up = repo.upsert(item, source_id=source_id)
+                if report.suspicious:
+                    repo.mark_suspicious(up.opportunity, report.suspicious)
+                if up.created:
+                    created_ids.append(up.opportunity.id)
+                elif up.updated:
+                    updated_ids.append((up.opportunity.id, up.previous_status, list(up.changed_fields),
+                                        [c[0].value for c in up.date_changes]))
+                    log.debug("Güncellendi #%s: alanlar=%s tarihler=%s", up.opportunity.id,
+                              up.changed_fields, up.date_changes)
+            closing = int(SettingsRepository(s).get("closing_soon_days") or 7)
+            repo.refresh_statuses(today, closing)
+            return list(repo.last_status_changes)
 
     def _finish(self, run_id: int, summary: ScanSummary) -> ScanSummary:
         from app.database.models import ScanRun

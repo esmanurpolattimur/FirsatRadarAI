@@ -11,6 +11,7 @@ from app.database.models import OpportunityCategory as C
 from app.ui import labels as L
 from app.ui import theme as t
 from app.ui.components.widgets import (
+    TextLabel, esc,
     Badge, Card, EmptyState, LinkLabel, Notice, clear_layout, page_header, scroll_page,
 )
 from app.ui.data import OpportunityRow, UIData
@@ -57,11 +58,11 @@ class MatchCard(Card):
         top.addWidget(ScoreBadge(r.match_score or 0, r.has_blockers), alignment=Qt.AlignmentFlag.AlignTop)
         head = QVBoxLayout()
         head.setSpacing(3)
-        title = QLabel(r.title)
+        title = TextLabel(r.title)
         title.setWordWrap(True)
         title.setStyleSheet("font-size: 11pt; font-weight: 600;")
         head.addWidget(title)
-        meta = QLabel(f"{r.organization or 'Kurum bilinmiyor'} · {L.CATEGORY[r.category]} · "
+        meta = TextLabel(f"{r.organization or 'Kurum bilinmiyor'} · {L.CATEGORY[r.category]} · "
                       + (f"Son başvuru {L.fmt_date(r.deadline)} ({L.days_left_text(r.deadline, today)})"
                          if r.deadline else "Son başvuru tarihi doğrulanmadı"))
         meta.setObjectName("Muted")
@@ -92,7 +93,7 @@ class MatchCard(Card):
             cols.setColumnStretch(1, 1)
             self.body.addLayout(cols)
             if m.recommendation:
-                rec = QLabel(f"<b>Öneri:</b> {m.recommendation}")
+                rec = QLabel(f"<b>Öneri:</b> {esc(m.recommendation)}")
                 rec.setWordWrap(True)
                 rec.setTextFormat(Qt.TextFormat.RichText)
                 self.body.addWidget(rec)
@@ -123,7 +124,7 @@ class MatchCard(Card):
             e.setObjectName("Muted")
             lay.addWidget(e)
         for it in items:
-            lbl = QLabel("• " + it)
+            lbl = TextLabel("• " + it)
             lbl.setWordWrap(True)
             lay.addWidget(lbl)
         lay.addStretch(1)

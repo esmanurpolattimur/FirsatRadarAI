@@ -6,8 +6,9 @@
   tıklanınca uygulamada fırsat detayı açılır.
 - `LogNotifier`: arayüzsüz çalışma ve testler; yalnızca loglar.
 
-Gösterici hata verirse bildirim kaybolmaz: `delivery_error` alanına yazılır ve
-geçmişte görünür.
+Gösterici hata fırlatırsa bildirim kaybolmaz: `delivery_error` alanına yazılır ve
+geçmişte görünür. Not: winotify bildirimi PowerShell ile gösterir ve PowerShell'in
+kendi içindeki hataları Python'a yansımaz; bu durum tespit edilemez.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ class Toast:
     opportunity_id: int | None = None
     url: str | None = None
     calendar_file: Path | None = None
+    notification_id: int | None = None
     extra: dict = field(default_factory=dict)
 
 

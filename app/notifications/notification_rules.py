@@ -54,16 +54,20 @@ class NotificationSettings:
             except (ValueError, TypeError):
                 return None
 
+        def num(key, default):
+            value = get(key)
+            return default if value is None else value  # 0 geçerli bir değerdir ("or" kullanılmaz)
+
         return cls(
             enabled=bool(get("notifications.enabled")),
             quiet_start=parse(quiet.get("start")), quiet_end=parse(quiet.get("end")),
-            daily_limit=int(get("notifications.daily_limit") or 0),
-            min_score=float(get("notifications.min_match_score") or 0),
-            reminder_min_score=float(get("notifications.reminder_min_score") or 80),
+            daily_limit=int(num("notifications.daily_limit", 0)),
+            min_score=float(num("notifications.min_match_score", 70)),
+            reminder_min_score=float(num("notifications.reminder_min_score", 80)),
             categories=dict(get("notifications.categories") or {}),
             reminder_days=tuple(sorted({int(d) for d in (get("deadline_reminder_days") or [7, 3, 1, 0])},
                                        reverse=True)),
-            reminder_hour=int(get("notifications.reminder_hour") or 9),
+            reminder_hour=int(num("notifications.reminder_hour", 9)),
             timezone=get("timezone") or "Europe/Istanbul",
         )
 

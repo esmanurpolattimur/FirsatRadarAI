@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "backup":
             print(ctx.db.backup(config.BACKUP_DIR))
         elif args.cmd == "restore":
-            ctx.db.restore(args.file)
+            ctx.db.restore(args.file, pre_restore_dir=config.BACKUP_DIR / "geri_yukleme_oncesi")
             print("Geri yüklendi.")
         elif args.cmd in ("scan", "add-link"):
             from app.collectors.source_manager import SourceManager
