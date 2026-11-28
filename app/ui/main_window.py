@@ -1,0 +1,192 @@
+"""Ana pencere: sol navigasyon + sayfa yığını + sistem tepsisi."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QAction, QCloseEvent
+from PySide6.QtWidgets import (
+    QApplication, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+    QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
+)
+
+import config
+from app.core.logger import get_logger
+from app.database.models import OpportunityCategory as C
+from app.database.repository import SettingsRepository
+from app.ui.components.icons import app_icon
+from app.ui.data import UIData
+from app.ui.pages.applications import ApplicationsPage
+from app.ui.pages.base import PlaceholderPage
+from app.ui.pages.dashboard import DashboardPage
+from app.ui.pages.opportunities import OpportunitiesPage
+from app.ui.pages.opportunity_detail import OpportunityDetailDialog
+from app.ui.pages.portfolio import PortfolioPage
+from app.ui.pages.settings_page import SettingsPage
+from app.ui.pages.sources import SourcesPage
+
+log = get_logger("ui")
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, data: UIData) -> None:
+        super().__init__()
+        self.data = data
+        self._really_quit = False
+        self._tray_hint_shown = False
+        self.setWindowTitle(config.APP_NAME)
+        self.setWindowIcon(app_icon())
+        self.resize(1280, 820)
+        self.setMinimumSize(QSize(960, 620))
+
+        self.pages: dict[str, QWidget] = {}
+        self.stack = QStackedWidget()
+        self.nav = QListWidget()
+        self.nav.setObjectName("Nav")
+        self.nav.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+        self._build_pages()
+
+        sidebar = QWidget()
+        sidebar.setObjectName("Sidebar")
+        sidebar.setFixedWidth(232)
+        sl = QVBoxLayout(sidebar)
+        sl.setContentsMargins(0, 0, 0, 10)
+        sl.setSpacing(0)
+        brand = QLabel(config.APP_NAME)
+        brand.setObjectName("Brand")
+        sub = QLabel("Kişisel fırsat asistanı")
+        sub.setObjectName("BrandSub")
+        sl.addWidget(brand)
+        sl.addWidget(sub)
+        sl.addWidget(self.nav, 1)
+        ver = QLabel(f"Sürüm {config.APP_VERSION}")
+        ver.setObjectName("BrandSub")
+        sl.addWidget(ver)
+
+        central = QWidget()
+        cl = QHBoxLayout(central)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(0)
+        cl.addWidget(sidebar)
+        cl.addWidget(self.stack, 1)
+        self.setCentralWidget(central)
+
+        self.nav.currentRowChanged.connect(self._on_nav)
+        self.nav.setCurrentRow(0)
+        self._setup_tray()
+
+    # ------------------------------------------------------------------ #
+    def _add(self, key: str, label: str, page: QWidget) -> None:
+        self.pages[key] = page
+        self.stack.addWidget(page)
+        item = QListWidgetItem(label)
+        item.setData(Qt.ItemDataRole.UserRole, key)
+        item.setSizeHint(QSize(200, 36))
+        self.nav.addItem(item)
+        if hasattr(page, "open_opportunity"):
+            page.open_opportunity.connect(self.show_opportunity)
+        if hasattr(page, "navigate"):
+            page.navigate.connect(self.navigate_to)
+
+    def _build_pages(self) -> None:
+        d = self.data
+        self._add("dashboard", "Dashboard", DashboardPage(d))
+        self._add("discover", "Fırsat keşfet", OpportunitiesPage(
+            d, "Fırsat keşfet", "Bütün kaynaklardan toplanan ilanlar. Çift tıklayarak ayrıntıyı aç."))
+        self._add("competitions", "Yarışmalar", OpportunitiesPage(
+            d, "Yarışmalar", "Hackathon, ideathon, datathon ve teknoloji yarışmaları.", [C.COMPETITION, C.EVENT]))
+        self._add("internships", "Stajlar", OpportunitiesPage(
+            d, "Stajlar", "Staj, genç yetenek ve yeni mezun programları.", [C.INTERNSHIP]))
+        self._add("entrepreneurship", "Girişimcilik", OpportunitiesPage(
+            d, "Girişimcilik", "Kuluçka, hızlandırma, hibe, yatırım ve proje destek çağrıları.",
+            [C.ENTREPRENEURSHIP, C.RESEARCH_GRANT]))
+        self._add("academy", "Akademi", OpportunitiesPage(
+            d, "Akademi", "Eğitim, bootcamp, burs ve araştırma programları.", [C.EDUCATION, C.SCHOLARSHIP, C.RESEARCH]))
+        self._add("for_you", "Sana özel", PlaceholderPage(
+            d, "Sana özel", "Profiline ve projelerine göre puanlanmış fırsatlar.", "Aşama 5",
+            "Her fırsat için gerekçeli uygunluk puanı, ilgili projeler ve eksikler burada listelenecek."))
+        self._add("preparation", "Hazırlık merkezi", PlaceholderPage(
+            d, "Hazırlık merkezi", "Yaklaşan ve tahmin edilen dönemler için hazırlık.", "Aşama 8",
+            "Geçmiş dönemlere dayalı tahminler burada, resmî duyurulardan ayrı ve “tahmin” etiketiyle gösterilecek."))
+        self._add("calendar", "Takvim", PlaceholderPage(
+            d, "Takvim", "Son başvuru ve etkinlik tarihleri.", "Aşama 7",
+            "Doğrulanmış tarihler takvim görünümünde gösterilecek."))
+        self._add("applications", "Başvurularım", ApplicationsPage(d))
+        self._add("portfolio", "Projelerim", PortfolioPage(d))
+        self._add("sources", "Kaynak yönetimi", SourcesPage(d))
+        self._add("notifications", "Bildirimler", PlaceholderPage(
+            d, "Bildirimler", "Bildirim geçmişi.", "Aşama 6",
+            "Windows masaüstü bildirimleri ve geçmişi burada görünecek."))
+        self._add("settings", "Ayarlar", SettingsPage(d))
+
+    def _on_nav(self, row: int) -> None:
+        self.stack.setCurrentIndex(row)
+        page = self.stack.currentWidget()
+        if hasattr(page, "refresh"):
+            try:
+                page.refresh()
+            except Exception:
+                log.exception("Sayfa yenilenemedi: %s", type(page).__name__)
+
+    def navigate_to(self, key: str) -> None:
+        keys = list(self.pages)
+        if key in keys:
+            self.nav.setCurrentRow(keys.index(key))
+
+    def show_opportunity(self, opportunity_id: int) -> None:
+        row = self.data.opportunity_detail(opportunity_id)
+        if row is None:
+            return
+        OpportunityDetailDialog(row, self.data.timezone(), self).exec()
+
+    # ------------------------------------------------------------------ #
+    # Sistem tepsisi
+    # ------------------------------------------------------------------ #
+    def _setup_tray(self) -> None:
+        self.tray: QSystemTrayIcon | None = None
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            log.info("Sistem tepsisi kullanılamıyor; pencere kapatılınca uygulama kapanır.")
+            return
+        self.tray = QSystemTrayIcon(app_icon(), self)
+        self.tray.setToolTip(config.APP_NAME)
+        menu = QMenu()
+        show = QAction("Göster", self)
+        show.triggered.connect(self.show_normal)
+        quit_ = QAction("Çıkış", self)
+        quit_.triggered.connect(self.quit_app)
+        menu.addAction(show)
+        menu.addSeparator()
+        menu.addAction(quit_)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(
+            lambda reason: self.show_normal() if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
+        self.tray.show()
+
+    def show_normal(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        self._on_nav(self.nav.currentRow())
+
+    def quit_app(self) -> None:
+        self._really_quit = True
+        self.close()
+        QApplication.quit()
+
+    def _minimize_to_tray_enabled(self) -> bool:
+        with self.data.db.session() as s:
+            return bool(SettingsRepository(s).get("app.minimize_to_tray"))
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        if not self._really_quit and self.tray is not None and self._minimize_to_tray_enabled():
+            event.ignore()
+            self.hide()
+            if not self._tray_hint_shown:
+                self.tray.showMessage(config.APP_NAME, "Uygulama arka planda çalışmaya devam ediyor. "
+                                      "Kapatmak için tepsi simgesinden Çıkış'ı seçin.",
+                                      QSystemTrayIcon.MessageIcon.Information, 4000)
+                self._tray_hint_shown = True
+            return
+        if self.tray is not None:
+            self.tray.hide()
+        event.accept()

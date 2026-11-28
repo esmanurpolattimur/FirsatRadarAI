@@ -7,8 +7,10 @@ puanlayan ve Windows bildirimi gönderen kişisel masaüstü asistanı.
 Ürün gereksinimleri: [docs/PROJE_PLANI.md](docs/PROJE_PLANI.md) ·
 Geliştirme durumu: [docs/ILERLEME.md](docs/ILERLEME.md)
 
-> **Durum:** Aşama 1 (altyapı ve veritabanı) tamamlandı. Masaüstü arayüzü,
-> veri toplama, eşleştirme ve bildirimler henüz yok.
+> **Durum:** Aşama 1 (altyapı, veritabanı) ve Aşama 2 (masaüstü arayüzü)
+> tamamlandı. Veri toplama, eşleştirme ve bildirimler henüz yok.
+
+![Dashboard](docs/screenshots/dashboard.png)
 
 ## Kurulum (Windows)
 
@@ -21,10 +23,12 @@ pip install -r requirements.txt
 python main.py
 ```
 
-İlk çalıştırmada `data/database/firsatradar.db` oluşturulur ve örnek profil,
+`python main.py` masaüstü uygulamasını açar. İlk çalıştırmada `data/database/firsatradar.db` oluşturulur ve örnek profil,
 7 proje ve 16 kaynak yüklenir.
 
 ```powershell
+python main.py summary           # komut satırında özet
+python main.py demo              # arayüzü denemek için DEMO kayıt ekler (--remove ile siler)
 python main.py backup            # data/backups altına yedek alır
 python main.py restore DOSYA.db  # önce mevcut veritabanını yedekler, sonra geri yükler
 python -m pytest                 # testler
@@ -41,7 +45,8 @@ main.py, config.py
 app/core/        önyükleme, loglama, olay yolu
 app/database/    modeller, bağlantı/yedekleme, repository, DTO, geçişler
 app/processors/  metin/URL normalizasyonu, tekrar anahtarı
-app/seed/        başlangıç profili, projeler, kaynak listesi
+app/seed/        başlangıç profili, projeler, kaynak listesi, demo veri
+app/ui/          PySide6 arayüzü: tema, bileşenler, ekranlar, veri katmanı
 tests/           pytest testleri
 docs/            proje planı ve ilerleme raporu
 ```

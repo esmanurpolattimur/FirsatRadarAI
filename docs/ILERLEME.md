@@ -28,4 +28,29 @@
   Kariyer.net kullanım koşulları nedeniyle varsayılan olarak pasif.
 - Metin benzerliğiyle tekrar tespiti (TF-IDF vb.) Aşama 4–5'te eklenecek.
 
-## Sıradaki: Aşama 2 — Masaüstü arayüzü (PySide6)
+## Aşama 2 — Masaüstü arayüzü (PySide6) ✅
+
+**Yapılanlar**
+- Koyu lacivert tema, mor/mavi vurgular, kart tabanlı düzen, sol navigasyon (plandaki 14 ekran).
+- Dashboard: günün yeni fırsatları, açık fırsatlar, 30 gün içindeki son tarihler, başvuru
+  sayıları, kaynak sağlığı, son tarama zamanı. Veri yoksa dürüst boş durum mesajları.
+- Fırsat listesi (Keşfet, Yarışmalar, Stajlar, Girişimcilik, Akademi): arama, durum filtresi,
+  sıralama; kapanan ilanlar varsayılan olarak gizli. Resmî olarak doğrulanmamış tarih “?” ve
+  turuncu renkle işaretli.
+- Fırsat detayı: bilgiler, tarihler + kanıt + güven seviyesi + değişiklik geçmişi, bütün
+  kaynak bağlantıları.
+- Profil ve projeler, kaynak yönetimi, başvurular, ayarlar (yedekle / geri yükle) ekranları.
+- Henüz yapılmamış modüller (Sana özel, Hazırlık, Takvim, Bildirimler) hangi aşamada
+  geleceğini söyleyen ekranlarla gösteriliyor; tamamlanmış gibi gösterilmiyor.
+- Sistem tepsisi: pencere kapatılınca tepsiye küçülür (ayarla kapatılabilir), tepsiden
+  Göster / Çıkış.
+- `python main.py demo` ile arayüzü denemek için 4 DEMO kayıt eklenebilir
+  (`--remove` ile silinir). DEMO kayıtlar her yerde açıkça işaretlidir.
+- 3 arayüz duman testi eklendi; toplam 31 test geçiyor.
+
+**Bilinen kısıtlar**
+- Arayüz Linux'ta ekransız modda test edildi; Windows'ta gerçek pencere, tepsi ve görev
+  çubuğu simgesi henüz denenmedi.
+- Profil/proje düzenleme yok (Aşama 3).
+
+## Sıradaki: Aşama 3 — Kullanıcı profili ve proje portföyü (düzenleme)

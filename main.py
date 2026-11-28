@@ -1,19 +1,20 @@
 """FırsatRadar AI giriş noktası.
 
-Aşama 1 durumu: masaüstü arayüzü henüz yok (Aşama 2). Şimdilik komut satırı
-veritabanını kurar, başlangıç verisini yükler ve özet gösterir.
-
 Kullanım:
-    python main.py              # veritabanını kur ve özet göster
-    python main.py backup       # veritabanını yedekle
-    python main.py restore DOSYA
+    python main.py                  # masaüstü uygulamasını aç
+    python main.py summary          # komut satırında özet
+    python main.py backup           # veritabanını yedekle
+    python main.py restore DOSYA    # yedekten geri yükle
+    python main.py demo [--remove]  # DEMO kayıtları ekle/sil (gerçek ilan değildir)
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import config
 from app.core.application import bootstrap
@@ -39,21 +40,39 @@ def _summary(ctx) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="firsatradar")
     sub = parser.add_subparsers(dest="cmd")
+    sub.add_parser("summary")
     sub.add_parser("backup")
     r = sub.add_parser("restore")
     r.add_argument("file", type=Path)
+    d = sub.add_parser("demo")
+    d.add_argument("--remove", action="store_true")
     args = parser.parse_args(argv)
 
     ctx = bootstrap()
-    if args.cmd == "backup":
-        print(ctx.db.backup(config.BACKUP_DIR))
-    elif args.cmd == "restore":
-        ctx.db.restore(args.file)
-        print("Geri yüklendi.")
-    else:
-        _summary(ctx)
-    ctx.db.dispose()
-    return 0
+    try:
+        if args.cmd is None:
+            from app.ui.app import run_gui
+
+            return run_gui(ctx)
+        if args.cmd == "summary":
+            _summary(ctx)
+        elif args.cmd == "backup":
+            print(ctx.db.backup(config.BACKUP_DIR))
+        elif args.cmd == "restore":
+            ctx.db.restore(args.file)
+            print("Geri yüklendi.")
+        elif args.cmd == "demo":
+            from app.seed.demo_data import load_demo, remove_demo
+
+            with ctx.db.session() as s:
+                if args.remove:
+                    print(f"{remove_demo(s)} DEMO kayıt silindi.")
+                else:
+                    today = datetime.now(ZoneInfo(config.DEFAULT_TIMEZONE)).date()
+                    print(f"{load_demo(s, today)} DEMO kayıt eklendi (gerçek ilan değildir).")
+        return 0
+    finally:
+        ctx.db.dispose()
 
 
 if __name__ == "__main__":

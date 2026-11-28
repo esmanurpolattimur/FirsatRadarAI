@@ -1,0 +1,259 @@
+"""Arayüzün veri katmanı: veritabanını okuyup düz veri nesneleri döner.
+
+Ekranlar ORM nesnelerine doğrudan dokunmaz; böylece oturum kapandıktan sonra
+tembel yükleme hataları olmaz ve ekranlar test edilebilir kalır.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
+
+from app.database.connection import Database
+from app.database.models import (
+    Application, ApplicationStatus, DateType, Opportunity, OpportunityCategory, OpportunityStatus,
+    ScanRun, Source, VerificationStatus,
+)
+from app.database.repository import (
+    OpportunityRepository, SettingsRepository, SourceRepository, UserRepository,
+)
+
+ACTIVE_STATUSES = (OpportunityStatus.OPEN, OpportunityStatus.CLOSING_SOON,
+                   OpportunityStatus.ANNOUNCED, OpportunityStatus.UPCOMING)
+OPEN_APPLICATION_STATUSES = (ApplicationStatus.REVIEWING, ApplicationStatus.ELIGIBLE, ApplicationStatus.PREPARING)
+DONE_APPLICATION_STATUSES = (ApplicationStatus.ACCEPTED, ApplicationStatus.REJECTED,
+                             ApplicationStatus.COMPLETED, ApplicationStatus.WITHDRAWN)
+
+
+@dataclass
+class DateRow:
+    date_type: DateType
+    value: date
+    is_official: bool
+    confidence: str
+    source_url: str | None
+    evidence: str | None
+    verified_at: datetime | None
+    superseded: bool
+
+
+@dataclass
+class OpportunityRow:
+    id: int
+    title: str
+    organization: str | None
+    category: OpportunityCategory
+    subcategory: str | None
+    status: OpportunityStatus
+    verification: VerificationStatus
+    deadline: date | None
+    deadline_official: bool
+    official_url: str | None
+    application_url: str | None
+    primary_url: str
+    source_count: int
+    first_seen_at: datetime
+    last_checked_at: datetime
+    is_demo: bool
+    match_score: float | None = None
+    description: str | None = None
+    city: str | None = None
+    country: str | None = None
+    participation: str | None = None
+    support: str | None = None
+    reward: str | None = None
+    source_urls: list[tuple[str, bool]] = field(default_factory=list)
+    dates: list[DateRow] = field(default_factory=list)
+
+
+@dataclass
+class SourceRow:
+    id: int
+    key: str
+    name: str
+    url: str
+    purpose: str | None
+    access_method: str
+    trust_level: str
+    is_active: bool
+    integration_verified: bool
+    scan_interval_hours: int
+    last_success_at: datetime | None
+    last_error: str | None
+    consecutive_failures: int
+    terms_note: str | None
+
+
+@dataclass
+class ApplicationRow:
+    id: int
+    opportunity_id: int
+    opportunity_title: str
+    status: ApplicationStatus
+    deadline: date | None
+    tasks_done: int
+    tasks_total: int
+    updated_at: datetime
+
+
+@dataclass
+class DashboardData:
+    today: date
+    new_today: int
+    active_opportunities: int
+    upcoming_deadlines: list[OpportunityRow]
+    recent: list[OpportunityRow]
+    open_applications: int
+    submitted_applications: int
+    done_applications: int
+    sources_total: int
+    sources_active: int
+    sources_verified: int
+    sources_unhealthy: list[SourceRow]
+    last_scan_at: datetime | None
+    demo_count: int
+
+
+class UIData:
+    def __init__(self, db: Database) -> None:
+        self.db = db
+
+    # ------------------------------------------------------------------ #
+    def timezone(self) -> str:
+        with self.db.session() as s:
+            return SettingsRepository(s).get("timezone") or "Europe/Istanbul"
+
+    def today(self) -> date:
+        return datetime.now(ZoneInfo(self.timezone())).date()
+
+    # ------------------------------------------------------------------ #
+    @staticmethod
+    def _to_row(o: Opportunity, detail: bool = False) -> OpportunityRow:
+        deadline = o.current_date(DateType.APPLICATION_DEADLINE)
+        official_sources = [s for s in o.sources if s.is_official]
+        primary = (o.official_url or (official_sources[0].url if official_sources else None)
+                   or (o.sources[0].url if o.sources else ""))
+        best_match = max((m.score for m in o.matches if m.project_id is None), default=None)
+        row = OpportunityRow(
+            id=o.id, title=o.title, organization=o.organization, category=o.category,
+            subcategory=o.subcategory, status=o.status, verification=o.verification,
+            deadline=deadline.value if deadline else None,
+            deadline_official=bool(deadline and deadline.is_official),
+            official_url=o.official_url, application_url=o.application_url, primary_url=primary,
+            source_count=len(o.sources), first_seen_at=o.first_seen_at, last_checked_at=o.last_checked_at,
+            is_demo=o.is_demo, match_score=best_match,
+        )
+        if detail:
+            from app.ui import labels as L
+
+            row.description = o.description
+            row.city, row.country = o.city, o.country
+            row.participation = L.PARTICIPATION[o.participation_mode]
+            row.support = L.SUPPORT[o.support_type]
+            if o.support_amount:
+                row.support += f" — {o.support_amount:,.0f} {o.support_currency or ''}".rstrip()
+            row.reward = o.reward_description
+            row.source_urls = [(s.url, s.is_official) for s in o.sources]
+            row.dates = [
+                DateRow(d.date_type, d.value, d.is_official, L.CONFIDENCE[d.confidence], d.source_url,
+                        d.evidence, d.verified_at, d.superseded_at is not None)
+                for d in sorted(o.dates, key=lambda d: (d.date_type.value, d.recorded_at))
+            ]
+        return row
+
+    def opportunities(self, categories: list[OpportunityCategory] | None = None) -> list[OpportunityRow]:
+        with self.db.session() as s:
+            q = (select(Opportunity)
+                 .options(selectinload(Opportunity.dates), selectinload(Opportunity.sources),
+                          selectinload(Opportunity.matches))
+                 .order_by(Opportunity.first_seen_at.desc()))
+            if categories:
+                q = q.where(Opportunity.category.in_(categories))
+            return [self._to_row(o) for o in s.scalars(q)]
+
+    def opportunity_detail(self, opportunity_id: int) -> OpportunityRow | None:
+        with self.db.session() as s:
+            o = s.get(Opportunity, opportunity_id)
+            return self._to_row(o, detail=True) if o else None
+
+    # ------------------------------------------------------------------ #
+    def dashboard(self) -> DashboardData:
+        today = self.today()
+        tz = ZoneInfo(self.timezone())
+        start_of_day = datetime.combine(today, datetime.min.time(), tz).astimezone(timezone.utc)
+        with self.db.session() as s:
+            opp_repo = OpportunityRepository(s)
+            src_repo = SourceRepository(s)
+            all_opps = opp_repo.list()
+            for o in all_opps:
+                _ = o.matches  # yükle
+            rows = [self._to_row(o) for o in all_opps]
+            upcoming = [self._to_row(o) for o, _ in opp_repo.upcoming_deadlines(today, within_days=30)]
+            app_counts = dict(s.execute(select(Application.status, func.count()).group_by(Application.status)).all())
+            sources = src_repo.list()
+            last_scan = s.scalar(select(func.max(ScanRun.finished_at)))
+            return DashboardData(
+                today=today,
+                new_today=sum(1 for r in rows if r.first_seen_at >= start_of_day),
+                active_opportunities=sum(1 for r in rows if r.status in ACTIVE_STATUSES),
+                upcoming_deadlines=upcoming[:6],
+                recent=rows[:6],
+                open_applications=sum(app_counts.get(st, 0) for st in OPEN_APPLICATION_STATUSES),
+                submitted_applications=app_counts.get(ApplicationStatus.SUBMITTED, 0),
+                done_applications=sum(app_counts.get(st, 0) for st in DONE_APPLICATION_STATUSES),
+                sources_total=len(sources),
+                sources_active=sum(1 for x in sources if x.is_active),
+                sources_verified=sum(1 for x in sources if x.integration_verified),
+                sources_unhealthy=[self._source_row(x) for x in src_repo.unhealthy()],
+                last_scan_at=last_scan.replace(tzinfo=timezone.utc) if last_scan and last_scan.tzinfo is None else last_scan,
+                demo_count=sum(1 for r in rows if r.is_demo),
+            )
+
+    # ------------------------------------------------------------------ #
+    @staticmethod
+    def _source_row(x: Source) -> SourceRow:
+        from app.ui import labels as L
+
+        return SourceRow(x.id, x.key, x.name, x.url, x.purpose, L.ACCESS[x.access_method], L.TRUST[x.trust_level],
+                         x.is_active, x.integration_verified, x.scan_interval_hours, x.last_success_at,
+                         x.last_error, x.consecutive_failures, x.terms_note)
+
+    def sources(self) -> list[SourceRow]:
+        with self.db.session() as s:
+            return [self._source_row(x) for x in SourceRepository(s).list()]
+
+    def applications(self) -> list[ApplicationRow]:
+        with self.db.session() as s:
+            q = (select(Application)
+                 .options(selectinload(Application.tasks),
+                          selectinload(Application.opportunity).selectinload(Opportunity.dates))
+                 .order_by(Application.updated_at.desc()))
+            return [ApplicationRow(a.id, a.opportunity_id, a.opportunity.title, a.status, a.opportunity.deadline,
+                                   sum(1 for t in a.tasks if t.is_done), len(a.tasks), a.updated_at)
+                    for a in s.scalars(q)]
+
+    def profile(self) -> dict | None:
+        from app.ui import labels as L
+
+        with self.db.session() as s:
+            u = UserRepository(s).primary()
+            if u is None:
+                return None
+            return {
+                "university": u.university, "faculty": u.faculty, "department": u.department,
+                "grade": u.grade, "city": u.city, "country": u.country, "career_goals": u.career_goals,
+                "skills": [(sk.name, L.SKILL_LEVEL[sk.level]) for sk in u.skills],
+                "interests": [i.name for i in u.interests],
+                "projects": [{
+                    "name": p.name, "description": p.description, "domains": p.domains or [],
+                    "technologies": p.technologies or [], "stage": p.stage, "github_url": p.github_url,
+                    "demo_url": p.demo_url, "advisor": p.advisor, "target_sector": p.target_sector,
+                } for p in u.projects],
+            }
+
+    def recent_cutoff(self, days: int = 7) -> datetime:
+        return datetime.now(timezone.utc) - timedelta(days=days)
