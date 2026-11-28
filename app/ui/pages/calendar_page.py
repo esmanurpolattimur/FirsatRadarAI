@@ -1,150 +1,185 @@
-"""Takvim: son başvuru, başlangıç ve etkinlik tarihleri ile hazırlık görevleri."""
+"""Takvim (tasarım: firsat_radar_ui.py → calendar): ay tablosu + seçili gün ve yaklaşan tarihler.
+
+Yalnızca kaynaktan alınmış tarihler gösterilir; tahminler burada yer almaz."""
 
 from __future__ import annotations
 
 from datetime import date, timedelta
 
-from PySide6.QtCore import QDate, QLocale, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QTextCharFormat
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QBrush, QColor, QFont
 from PySide6.QtWidgets import (
-    QCalendarWidget, QCheckBox, QFileDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton,
-    QVBoxLayout, QWidget,
+    QAbstractItemView, QCheckBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QPushButton, QTableWidget,
+    QTableWidgetItem,
 )
 
 import config
 from app.notifications.calendar_export import build_calendar
 from app.ui import labels as L
 from app.ui import theme as t
-from app.ui.components.widgets import Card, page_header
+from app.ui.components.widgets import Card, EmptyState, OppRow, ScrollPage, clear_layout, page_header
 from app.ui.data import CalendarEvent, UIData, calendar_events
+from app.ui.pages.dashboard import _MONTHS, _pill
 
-COLORS = {"deadline": t.RED, "deadline_unverified": t.AMBER, "task": t.PURPLE, "start": t.GREEN, "event": t.BLUE}
-LEGEND = [("deadline", "Son başvuru (resmî)"), ("deadline_unverified", "Son başvuru (doğrulanmadı)"),
-          ("task", "Görev"), ("start", "Başvuru başlangıcı"), ("event", "Etkinlik")]
+KIND = {
+    "deadline": ("Son başvuru", "RED", "RED_SOFT", "⚑"),
+    "deadline_unverified": ("Son başvuru (doğrulanmadı)", "AMBER", "AMBER_SOFT", "⚑"),
+    "task": ("Görev", "PURPLE", "PRIMARY_SOFT", "☑"),
+    "start": ("Başvuru başlangıcı", "GREEN", "GREEN_SOFT", "▶"),
+    "event": ("Etkinlik", "PRIMARY_TEXT", "PRIMARY_SOFT", "✦"),
+}
+WEEKDAYS = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
 
 
-class CalendarPage(QWidget):
+def color(kind: str, soft: bool = False) -> str:
+    return getattr(t, KIND[kind][2 if soft else 1])
+
+
+class CalendarPage(ScrollPage):
     open_opportunity = Signal(int)
 
     def __init__(self, data: UIData) -> None:
         super().__init__()
-        self.setObjectName("Page")
         self.data = data
         self.events: list[CalendarEvent] = []
-        root = QVBoxLayout(self)
-        root.setContentsMargins(28, 22, 28, 22)
-        root.setSpacing(10)
-        root.addWidget(page_header("Takvim", "Son başvuru tarihleri, etkinlikler ve hazırlık görevlerin. "
-                                             "Yalnızca kaynaktan alınmış tarihler gösterilir; tahminler burada yer almaz."))
+        today = data.today()
+        self.month = date(today.year, today.month, 1)
+        self.selected = today
+        self.body.addWidget(page_header("Takvim", "Başvuru tarihlerini, etkinlikleri ve görevlerini takip et. "
+                                                  "Yalnızca kaynaktan alınmış tarihler gösterilir."))
         bar = QHBoxLayout()
         self.tracked_only = QCheckBox("Yalnızca takip ettiklerim")
         self.tracked_only.toggled.connect(lambda _: self.refresh())
         bar.addWidget(self.tracked_only)
-        for key, label in LEGEND:
-            dot = QLabel(f"<span style='color:{COLORS[key]}'>●</span> {label}")
+        for key, (label, *_rest) in KIND.items():
+            dot = QLabel(f"<span style='color:{color(key)}'>●</span> {label}")
             dot.setObjectName("Muted")
             bar.addWidget(dot)
         bar.addStretch(1)
         export = QPushButton("Takvimi dışa aktar (.ics)")
         export.clicked.connect(self._export)
         bar.addWidget(export)
-        root.addLayout(bar)
+        self.body.addLayout(bar)
 
-        body = QHBoxLayout()
-        body.setSpacing(14)
-        cal_card = Card()
-        self.calendar = QCalendarWidget()
-        self.calendar.setGridVisible(False)
-        self.calendar.setFirstDayOfWeek(Qt.DayOfWeek.Monday)
-        self.calendar.setVerticalHeaderFormat(QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader)
-        self.calendar.setLocale(QLocale(QLocale.Language.Turkish, QLocale.Country.Turkey))
-        self.calendar.setStyleSheet(
-            f"QCalendarWidget QWidget#qt_calendar_navigationbar {{ background: {t.SURFACE}; }}"
-            f"QCalendarWidget QToolButton {{ color: {t.TEXT}; background: transparent; font-weight: 600; }}"
-            f"QCalendarWidget QAbstractItemView {{ background: {t.SURFACE}; selection-background-color: {t.PURPLE};"
-            f" selection-color: white; outline: none; }}"
-            f"QCalendarWidget QAbstractItemView:disabled {{ color: {t.GRAY}; }}")
-        self.calendar.setMinimumSize(520, 380)
-        self.calendar.selectionChanged.connect(self._show_day)
-        self.calendar.currentPageChanged.connect(lambda *_: self.refresh())
-        cal_card.body.addWidget(self.calendar)
-        body.addWidget(cal_card, 3)
+        card = Card()
+        nav = QHBoxLayout()
+        prev = QPushButton("‹")
+        prev.setObjectName("IconButton")
+        prev.clicked.connect(lambda: self._shift(-1))
+        nxt = QPushButton("›")
+        nxt.setObjectName("IconButton")
+        nxt.clicked.connect(lambda: self._shift(1))
+        today_btn = QPushButton("Bugün")
+        today_btn.clicked.connect(self._today)
+        self.month_label = QLabel()
+        self.month_label.setObjectName("SectionTitle")
+        nav.addWidget(self.month_label)
+        nav.addStretch(1)
+        for w in (prev, today_btn, nxt):
+            nav.addWidget(w)
+        card.body.addLayout(nav)
+        self.table = QTableWidget(6, 7)
+        self.table.setHorizontalHeaderLabels(WEEKDAYS)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.table.verticalHeader().hide()
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setWordWrap(True)
+        self.table.setShowGrid(True)
+        self.table.setMinimumHeight(380)
+        self.table.cellClicked.connect(self._cell_clicked)
+        card.body.addWidget(self.table)
+        self.body.addWidget(card)
 
-        side = QVBoxLayout()
         self.day_card = Card("Seçili gün")
-        self.day_list = self._list()
-        self.day_card.body.addWidget(self.day_list)
+        self.body.addWidget(self.day_card)
         self.up_card = Card("Önümüzdeki 30 gün")
-        self.up_list = self._list()
-        self.up_card.body.addWidget(self.up_list)
-        side.addWidget(self.day_card, 1)
-        side.addWidget(self.up_card, 2)
-        body.addLayout(side, 2)
-        root.addLayout(body, 1)
-
-    def _list(self) -> QListWidget:
-        lw = QListWidget()
-        lw.setWordWrap(True)
-        lw.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        lw.setStyleSheet("QListWidget { background: transparent; border: none; }"
-                         "QListWidget::item { padding: 6px; border-radius: 6px; }")
-        lw.itemDoubleClicked.connect(lambda it: it.data(Qt.ItemDataRole.UserRole)
-                                     and self.open_opportunity.emit(it.data(Qt.ItemDataRole.UserRole)))
-        return lw
+        self.body.addWidget(self.up_card)
+        self.body.addStretch(1)
+        self._cells: dict[tuple[int, int], date] = {}
 
     # ------------------------------------------------------------------ #
-    def _range(self) -> tuple[date, date]:
-        y, m = self.calendar.yearShown(), self.calendar.monthShown()
-        first = date(y, m, 1)
-        return first - timedelta(days=7), (first + timedelta(days=40))
+    def _shift(self, months: int) -> None:
+        y, m = self.month.year, self.month.month + months
+        y, m = y + (m - 1) // 12, (m - 1) % 12 + 1
+        self.month = date(y, m, 1)
+        self.refresh()
+
+    def _today(self) -> None:
+        today = self.data.today()
+        self.month, self.selected = date(today.year, today.month, 1), today
+        self.refresh()
 
     def refresh(self) -> None:
-        start, end = self._range()
         today = self.data.today()
-        self.events = calendar_events(self.data.db, min(start, today), max(end, today + timedelta(days=30)),
+        first_cell = self.month - timedelta(days=self.month.weekday())
+        last_cell = first_cell + timedelta(days=41)
+        self.events = calendar_events(self.data.db, min(first_cell, today), max(last_cell, today + timedelta(days=30)),
                                       self.tracked_only.isChecked())
-        self.calendar.setDateTextFormat(QDate(), QTextCharFormat())  # temizle
+        self.month_label.setText(f"{_MONTHS[self.month.month - 1]} {self.month.year}")
         by_day: dict[date, list[CalendarEvent]] = {}
         for e in self.events:
             by_day.setdefault(e.day, []).append(e)
-        for day, evs in by_day.items():
-            fmt = QTextCharFormat()
-            top = evs[0].kind  # sıralama: resmî son tarih > doğrulanmamış > görev > başlangıç > etkinlik
-            c = QColor(COLORS[top])
-            fmt.setForeground(QBrush(c))
-            fmt.setFontWeight(700)
-            bg = QColor(c)
-            bg.setAlpha(45)
-            fmt.setBackground(QBrush(bg))
-            fmt.setToolTip("\n".join(e.title for e in evs[:8]) + (f"\n… +{len(evs) - 8}" if len(evs) > 8 else ""))
-            self.calendar.setDateTextFormat(QDate(day.year, day.month, day.day), fmt)
-        tfmt = self.calendar.dateTextFormat(QDate(today.year, today.month, today.day))
-        tfmt.setFontUnderline(True)
-        self.calendar.setDateTextFormat(QDate(today.year, today.month, today.day), tfmt)
-        self._fill(self.up_list, [e for e in self.events if today <= e.day <= today + timedelta(days=30)], True)
+        self._cells.clear()
+        self.table.clearContents()
+        for i in range(42):
+            day = first_cell + timedelta(days=i)
+            r, c = divmod(i, 7)
+            self._cells[(r, c)] = day
+            evs = by_day.get(day, [])
+            text = str(day.day)
+            if evs:
+                text += "\n" + KIND[evs[0].kind][3] + " " + (evs[0].title.split(": ", 1)[-1][:22])
+                if len(evs) > 1:
+                    text += f"\n+{len(evs) - 1} daha"
+            it = QTableWidgetItem(text)
+            it.setTextAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+            if day.month != self.month.month:
+                it.setForeground(QBrush(QColor(t.TEXT_MUTED)))
+            if evs:
+                it.setBackground(QBrush(QColor(color(evs[0].kind, soft=True))))
+                it.setToolTip("\n".join(e.title for e in evs[:10]))
+            if day == today:
+                f = QFont()
+                f.setBold(True)
+                it.setFont(f)
+                it.setForeground(QBrush(QColor(t.PRIMARY_TEXT)))
+            self.table.setItem(r, c, it)
+            if day == self.selected:
+                self.table.setCurrentCell(r, c)
+        self._fill(self.up_card, [e for e in self.events if today <= e.day <= today + timedelta(days=30)], True)
+        self._show_day()
+
+    def _cell_clicked(self, r: int, c: int) -> None:
+        self.selected = self._cells.get((r, c), self.selected)
         self._show_day()
 
     def _show_day(self) -> None:
-        d = self.calendar.selectedDate().toPython()
-        self.day_card.findChild(QLabel).setText(f"Seçili gün: {L.fmt_date(d)}")
-        self._fill(self.day_list, [e for e in self.events if e.day == d], False)
+        self.day_card.findChild(QLabel).setText(f"Seçili gün: {L.fmt_date(self.selected)}")
+        self._fill(self.day_card, [e for e in self.events if e.day == self.selected], False)
 
-    def _fill(self, lw: QListWidget, events: list[CalendarEvent], with_date: bool) -> None:
-        lw.clear()
+    def _fill(self, card: Card, events: list[CalendarEvent], with_date: bool) -> None:
+        # Başlık etiketini koru, gerisini temizle.
+        while card.body.count() > 1:
+            item = card.body.takeAt(1)
+            if item.widget():
+                item.widget().hide()
+                item.widget().deleteLater()
+            elif item.layout():
+                clear_layout(item.layout())
         if not events:
-            it = QListWidgetItem("Bu aralıkta kayıt yok.")
-            it.setForeground(QColor(t.TEXT_MUTED))
-            lw.addItem(it)
+            card.body.addWidget(EmptyState("Kayıt yok", "Bu tarihte takvimde bir son başvuru, görev veya etkinlik yok."))
             return
-        for e in events[:200]:
-            text = (f"{L.fmt_date(e.day)} · " if with_date else "") + e.title + ("  ★" if e.tracked else "")
-            if e.detail:
-                text += f"\n{e.detail}"
-            it = QListWidgetItem(text)
-            it.setForeground(QColor(COLORS[e.kind]))
-            it.setData(Qt.ItemDataRole.UserRole, e.opportunity_id)
-            it.setToolTip("Çift tıklayınca fırsat ayrıntısı açılır." + ("\n★ Takip ettiğin başvuru" if e.tracked else ""))
-            lw.addItem(it)
+        for e in events[:40]:
+            label = KIND[e.kind][0]
+            title = e.title.split(": ", 1)[-1]
+            meta = label + (f"  •  {e.detail}" if e.detail else "") + ("  •  ★ takipte" if e.tracked else "")
+            pill = _pill(L.fmt_date(e.day) if with_date else label, color(e.kind), color(e.kind, soft=True))
+            row = OppRow(title, meta, icon=KIND[e.kind][3], pill=pill)
+            if e.opportunity_id:
+                row.clicked.connect(lambda oid=e.opportunity_id: self.open_opportunity.emit(oid))
+            card.body.addWidget(row)
 
     def _export(self) -> None:
         events = [e for e in self.events if e.kind in ("deadline", "deadline_unverified", "task") and e.tracked]
@@ -158,3 +193,5 @@ class CalendarPage(QWidget):
                               for i, e in enumerate(events)])
         with open(path, "w", encoding="utf-8", newline="") as f:
             f.write(ics)
+
+

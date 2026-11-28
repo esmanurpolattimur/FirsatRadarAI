@@ -1,34 +1,108 @@
-"""Ana pencere: sol navigasyon + sayfa yığını + sistem tepsisi."""
+"""Ana pencere (kullanıcının tasarımı: firsat_radar_ui.py): beyaz kenar çubuğu, ikonlu menü,
+profil kartı; üstte arama çubuğu, tema ve bildirim düğmeleri; sağda sayfa yığını.
+Sistem tepsisi, bildirime tıklayınca fırsat açma ve arka plan yenilemesi burada yönetilir."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
-    QApplication, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+    QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QPushButton,
     QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
 import config
 from app.core.logger import get_logger
-from app.database.models import OpportunityCategory as C
 from app.database.repository import SettingsRepository
+from app.ui import theme as t
 from app.ui.components.icons import app_icon
+from app.ui.components.widgets import TextLabel
 from app.ui.data import UIData
-from app.ui.pages.applications import ApplicationsPage
-from app.ui.pages.calendar_page import CalendarPage
-from app.ui.pages.dashboard import DashboardPage
-from app.ui.pages.for_you import ForYouPage
-from app.ui.pages.notifications_page import NotificationsPage
-from app.ui.pages.opportunities import OpportunitiesPage
-from app.ui.pages.opportunity_detail import OpportunityDetailDialog
-from app.ui.pages.portfolio import PortfolioPage
-from app.ui.pages.preparation import PreparationPage
-from app.ui.pages.settings_page import SettingsPage
-from app.ui.pages.sources import SourcesPage
 from app.ui.workers import EventBridge
 
 log = get_logger("ui")
+
+# (anahtar, menü yazısı) — tasarımdaki sıra; "Hazırlık Merkezi" tahminler için eklendi.
+NAV_ITEMS = [
+    ("dashboard", "⌂   Ana Panel"),
+    ("discover", "⌕   Fırsat Keşfet"),
+    ("for_you", "✧   Sana Özel"),
+    ("preparation", "◔   Hazırlık Merkezi"),
+    ("calendar", "▦   Takvim"),
+    ("applications", "☑   Başvuru Takibi"),
+    ("portfolio", "▣   Proje Portföyü"),
+    ("notifications", "♧   Bildirimler"),
+    ("settings", "⚙   Ayarlar"),
+]
+
+
+class NavBar(QObject):
+    """Menü düğmeleri. Liste bileşeni gibi count/item/setCurrentRow/currentRow sunar."""
+
+    currentRowChanged = Signal(int)  # noqa: N815
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.buttons: list[QPushButton] = []
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(True)
+        self._row = -1
+
+    def add(self, text: str) -> QPushButton:
+        b = QPushButton(text)
+        b.setObjectName("Nav")
+        b.setCheckable(True)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        idx = len(self.buttons)
+        b.clicked.connect(lambda _=False, i=idx: self.setCurrentRow(i))
+        self.group.addButton(b)
+        self.buttons.append(b)
+        return b
+
+    def count(self) -> int:
+        return len(self.buttons)
+
+    def item(self, i: int) -> QPushButton:
+        return self.buttons[i]
+
+    def currentRow(self) -> int:  # noqa: N802
+        return self._row
+
+    def setCurrentRow(self, i: int) -> None:  # noqa: N802
+        if 0 <= i < len(self.buttons):
+            self.buttons[i].setChecked(True)
+            self._row = i
+            self.currentRowChanged.emit(i)
+
+
+class ProfileCard(QFrame):
+    clicked = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("Card")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Profili düzenle")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setSpacing(2)
+        self.name = TextLabel("")
+        self.name.setObjectName("CardTitle")
+        self.dept = TextLabel("")
+        self.dept.setObjectName("Muted")
+        self.dept.setWordWrap(True)
+        lay.addWidget(self.name)
+        lay.addWidget(self.dept)
+
+    def set_profile(self, profile: dict | None) -> None:
+        p = profile or {}
+        self.name.setText(p.get("full_name") or "Profilini tamamla")
+        self.dept.setText(p.get("department") or "")
+
+    def mouseReleaseEvent(self, e) -> None:  # noqa: N802
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mouseReleaseEvent(e)
 
 
 class MainWindow(QMainWindow):
@@ -54,56 +128,89 @@ class MainWindow(QMainWindow):
         self._tray_hint_shown = False
         self.setWindowTitle(config.APP_NAME)
         self.setWindowIcon(app_icon())
-        self.resize(1280, 820)
-        self.setMinimumSize(QSize(960, 620))
+        self.resize(1360, 860)
+        self.setMinimumSize(QSize(1040, 680))
+        self._build_ui()
+        self._setup_tray()
+        self._on_notifications_changed()
 
+    # ------------------------------------------------------------------ #
+    # Arayüz kurulumu (tema değişince yeniden kurulur)
+    # ------------------------------------------------------------------ #
+    def _build_ui(self, start_key: str = "dashboard") -> None:
         self.pages: dict[str, QWidget] = {}
         self.stack = QStackedWidget()
-        self.nav = QListWidget()
-        self.nav.setObjectName("Nav")
-        self.nav.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.nav = NavBar()
 
-        self._build_pages()
-
-        sidebar = QWidget()
-        sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(232)
-        sl = QVBoxLayout(sidebar)
-        sl.setContentsMargins(0, 0, 0, 10)
-        sl.setSpacing(0)
-        brand = QLabel(config.APP_NAME)
+        side = QFrame()
+        side.setObjectName("Sidebar")
+        side.setFixedWidth(240)
+        sl = QVBoxLayout(side)
+        sl.setContentsMargins(16, 22, 16, 18)
+        sl.setSpacing(4)
+        brand = QLabel(f"◈ {config.APP_NAME}")
         brand.setObjectName("Brand")
-        sub = QLabel("Kişisel fırsat asistanı")
-        sub.setObjectName("BrandSub")
+        tagline = QLabel("Fırsatları keşfet, geleceğini inşa et")
+        tagline.setObjectName("BrandSub")
+        tagline.setWordWrap(True)
         sl.addWidget(brand)
-        sl.addWidget(sub)
-        sl.addWidget(self.nav, 1)
+        sl.addWidget(tagline)
+        sl.addSpacing(20)
+        for _key, label in NAV_ITEMS:
+            sl.addWidget(self.nav.add(label))
+        sl.addStretch(1)
+        self.profile_card = ProfileCard()
+        self.profile_card.clicked.connect(lambda: self.navigate_to("settings", section="profile"))
+        sl.addWidget(self.profile_card)
         ver = QLabel(f"Sürüm {config.APP_VERSION}")
         ver.setObjectName("BrandSub")
+        ver.setAlignment(Qt.AlignmentFlag.AlignCenter)
         sl.addWidget(ver)
+
+        main = QWidget()
+        main.setObjectName("Main")
+        ml = QVBoxLayout(main)
+        ml.setContentsMargins(26, 20, 26, 14)
+        ml.setSpacing(16)
+        head = QHBoxLayout()
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Fırsat ara... (hackathon, staj, yapay zekâ)")
+        self.search.setClearButtonEnabled(True)
+        self.search.returnPressed.connect(self._search)
+        head.addWidget(self.search, 1)
+        self.theme_btn = QPushButton("☾" if t.CURRENT == "light" else "☼")
+        self.theme_btn.setObjectName("IconButton")
+        self.theme_btn.setToolTip("Koyu temaya geç" if t.CURRENT == "light" else "Açık temaya geç")
+        self.theme_btn.clicked.connect(lambda: self.set_theme("dark" if t.CURRENT == "light" else "light"))
+        self.bell_btn = QPushButton("♧")
+        self.bell_btn.setObjectName("IconButton")
+        self.bell_btn.setToolTip("Bildirimler")
+        self.bell_btn.clicked.connect(lambda: self.navigate_to("notifications"))
+        head.addWidget(self.theme_btn)
+        head.addWidget(self.bell_btn)
+        ml.addLayout(head)
+        ml.addWidget(self.stack, 1)
 
         central = QWidget()
         cl = QHBoxLayout(central)
         cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(0)
-        cl.addWidget(sidebar)
-        cl.addWidget(self.stack, 1)
+        cl.addWidget(side)
+        cl.addWidget(main, 1)
+        old = self.takeCentralWidget()
         self.setCentralWidget(central)
+        if old is not None:
+            old.hide()
+            old.deleteLater()
 
-        self.statusBar().setStyleSheet("QStatusBar { color: #8b95b2; }")
+        self._build_pages()
         self.nav.currentRowChanged.connect(self._on_nav)
-        self.nav.setCurrentRow(0)
-        self._setup_tray()
-        self._on_notifications_changed()
+        self.navigate_to(start_key)
+        self._update_profile_card()
 
-    # ------------------------------------------------------------------ #
-    def _add(self, key: str, label: str, page: QWidget) -> None:
+    def _add(self, key: str, page: QWidget) -> None:
         self.pages[key] = page
         self.stack.addWidget(page)
-        item = QListWidgetItem(label)
-        item.setData(Qt.ItemDataRole.UserRole, key)
-        item.setSizeHint(QSize(200, 36))
-        self.nav.addItem(item)
         if hasattr(page, "open_opportunity"):
             page.open_opportunity.connect(self.show_opportunity)
         if hasattr(page, "navigate"):
@@ -112,28 +219,32 @@ class MainWindow(QMainWindow):
             page.open_application.connect(self.open_application)
 
     def _build_pages(self) -> None:
-        d = self.data
-        self._add("dashboard", "Dashboard", DashboardPage(d))
-        self._add("discover", "Fırsat keşfet", OpportunitiesPage(
-            d, "Fırsat keşfet", "Bütün kaynaklardan toplanan ilanlar. Çift tıklayarak ayrıntıyı aç."))
-        self._add("competitions", "Yarışmalar", OpportunitiesPage(
-            d, "Yarışmalar", "Hackathon, ideathon, datathon ve teknoloji yarışmaları.", [C.COMPETITION, C.EVENT]))
-        self._add("internships", "Stajlar", OpportunitiesPage(
-            d, "Stajlar", "Staj, genç yetenek ve yeni mezun programları.", [C.INTERNSHIP]))
-        self._add("entrepreneurship", "Girişimcilik", OpportunitiesPage(
-            d, "Girişimcilik", "Kuluçka, hızlandırma, hibe, yatırım ve proje destek çağrıları.",
-            [C.ENTREPRENEURSHIP, C.RESEARCH_GRANT]))
-        self._add("academy", "Akademi", OpportunitiesPage(
-            d, "Akademi", "Eğitim, bootcamp, burs ve araştırma programları.", [C.EDUCATION, C.SCHOLARSHIP, C.RESEARCH]))
-        self._add("for_you", "Sana özel", ForYouPage(d, self.app_manager))
-        self._add("preparation", "Hazırlık merkezi", PreparationPage(d, self.source_manager))
-        self._add("calendar", "Takvim", CalendarPage(d))
-        self._add("applications", "Başvurularım", ApplicationsPage(d, self.app_manager))
-        self._add("portfolio", "Profil ve projeler", PortfolioPage(d))
-        self._add("sources", "Kaynak yönetimi", SourcesPage(d, self.source_manager))
-        self._add("notifications", "Bildirimler", NotificationsPage(d, self.notifications))
-        self._add("settings", "Ayarlar", SettingsPage(d))
+        from app.ui.pages.applications import ApplicationsPage
+        from app.ui.pages.calendar_page import CalendarPage
+        from app.ui.pages.dashboard import DashboardPage
+        from app.ui.pages.discover import DiscoverPage
+        from app.ui.pages.for_you import ForYouPage
+        from app.ui.pages.notifications_page import NotificationsPage
+        from app.ui.pages.portfolio import PortfolioPage
+        from app.ui.pages.preparation import PreparationPage
+        from app.ui.pages.settings_page import SettingsPage
 
+        d = self.data
+        pages = {
+            "dashboard": DashboardPage(d),
+            "discover": DiscoverPage(d),
+            "for_you": ForYouPage(d, self.app_manager),
+            "preparation": PreparationPage(d, self.source_manager),
+            "calendar": CalendarPage(d),
+            "applications": ApplicationsPage(d, self.app_manager),
+            "portfolio": PortfolioPage(d),
+            "notifications": NotificationsPage(d, self.notifications),
+            "settings": SettingsPage(d, self.source_manager, self),
+        }
+        for key, _label in NAV_ITEMS:
+            self._add(key, pages[key])
+
+    # ------------------------------------------------------------------ #
     def _on_nav(self, row: int) -> None:
         self.stack.setCurrentIndex(row)
         page = self.stack.currentWidget()
@@ -142,6 +253,17 @@ class MainWindow(QMainWindow):
                 page.refresh()
             except Exception:
                 log.exception("Sayfa yenilenemedi: %s", type(page).__name__)
+        self._update_profile_card()
+
+    def _update_profile_card(self) -> None:
+        try:
+            self.profile_card.set_profile(self.data.profile())
+        except Exception:  # noqa: BLE001
+            log.exception("Profil kartı güncellenemedi")
+
+    def _search(self) -> None:
+        self.navigate_to("discover")
+        self.pages["discover"].set_query(self.search.text().strip())
 
     def _on_scan_finished(self, summary) -> None:
         self.statusBar().showMessage(summary.message, 15000)
@@ -161,12 +283,14 @@ class MainWindow(QMainWindow):
                 log.exception("Sayfa yenilenemedi")
 
     def _on_notifications_changed(self) -> None:
-        """Menüde okunmamış bildirim sayısını gösterir."""
+        """Zil düğmesinde ve menüde okunmamış bildirim sayısını gösterir."""
         if self.notifications is None:
             return
         count = self.notifications.unread_count()
-        idx = list(self.pages).index("notifications")
-        self.nav.item(idx).setText(f"Bildirimler ({count})" if count else "Bildirimler")
+        idx = [k for k, _ in NAV_ITEMS].index("notifications")
+        base = dict(NAV_ITEMS)["notifications"]
+        self.nav.item(idx).setText(f"{base}  ({count})" if count else base)
+        self.bell_btn.setText(f"♧ {count}" if count else "♧")
         if self.stack.currentWidget() is self.pages["notifications"]:
             self.pages["notifications"].refresh()
 
@@ -183,12 +307,18 @@ class MainWindow(QMainWindow):
             self.notifications.mark_read(ids)
         self.show_opportunity(opportunity_id)
 
-    def navigate_to(self, key: str) -> None:
-        keys = list(self.pages)
+    def navigate_to(self, key: str, section: str | None = None) -> None:
+        if key in ("sources", "profile"):  # kaynak yönetimi ve profil Ayarlar'ın içinde
+            key, section = "settings", key
+        keys = [k for k, _ in NAV_ITEMS]
         if key in keys:
             self.nav.setCurrentRow(keys.index(key))
+            if section and hasattr(self.pages[key], "show_section"):
+                self.pages[key].show_section(section)
 
     def show_opportunity(self, opportunity_id: int) -> None:
+        from app.ui.pages.opportunity_detail import OpportunityDetailDialog
+
         row = self.data.opportunity_detail(opportunity_id)
         if row is None:
             return
@@ -197,8 +327,22 @@ class MainWindow(QMainWindow):
     def open_application(self, application_id: int) -> None:
         self.navigate_to("applications")
         page = self.pages["applications"]
-        page.filter.setCurrentIndex(3)  # "Hepsi": yeni eklenen her durumda görünsün
+        page.filter.setCurrentIndex(page.filter.count() - 1)  # "Hepsi": yeni eklenen her durumda görünsün
         page.refresh(application_id)
+
+    # ------------------------------------------------------------------ #
+    # Tema
+    # ------------------------------------------------------------------ #
+    def set_theme(self, name: str) -> None:
+        from app.ui.app import apply_app_style
+
+        with self.data.db.session() as s:
+            SettingsRepository(s).set("app.theme", name)
+        t.apply(name)
+        apply_app_style(QApplication.instance())
+        key = [k for k, _ in NAV_ITEMS][max(0, self.nav.currentRow())]
+        self._build_ui(start_key=key)
+        self._on_notifications_changed()
 
     # ------------------------------------------------------------------ #
     # Sistem tepsisi

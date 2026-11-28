@@ -5,9 +5,10 @@ from __future__ import annotations
 from datetime import datetime
 
 from PySide6.QtCore import QDate, Qt, Signal
+from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDateEdit, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-    QPlainTextEdit, QPushButton, QSplitter, QToolButton, QVBoxLayout, QWidget,
+    QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+    QMessageBox, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
 )
 
 from app.applications.application_manager import ACTIVE, FINISHED, WAITING, ApplicationManager, ApplicationView
@@ -16,7 +17,9 @@ from app.database.repository import SubmissionNotConfirmedError
 from app.portfolio.validation import ValidationError
 from app.ui import labels as L
 from app.ui import theme as t
-from app.ui.components.widgets import TextLabel, Badge, Card, EmptyState, LinkLabel, Notice, clear_layout, page_header, scroll_page
+from app.ui.components.widgets import (
+    Badge, Card, EmptyState, LinkLabel, MetricCard, Notice, ScrollPage, TextLabel, clear_layout, page_header,
+)
 from app.ui.data import UIData
 
 STATUS_COLORS = {A.DISCOVERED: t.GRAY, A.REVIEWING: t.BLUE, A.ELIGIBLE: t.BLUE, A.PREPARING: t.PURPLE,
@@ -63,60 +66,64 @@ class TaskRow(QWidget):
         lay.addWidget(rm)
 
 
-class ApplicationsPage(QWidget):
+class ApplicationsPage(ScrollPage):
     open_opportunity = Signal(int)
+
+    COLUMNS = ["Fırsat", "Son başvuru", "Durum", "Sonraki adım", "Başvuru tarihi"]
 
     def __init__(self, data: UIData, manager: ApplicationManager | None = None) -> None:
         super().__init__()
-        self.setObjectName("Page")
         self.data = data
         self.am = manager or ApplicationManager(data.db)
         self.views: list[ApplicationView] = []
         self.current: ApplicationView | None = None
+        self.body.addWidget(page_header(
+            "Başvuru Takibi",
+            "Başvurularının durumunu ve sıradaki adımlarını yönet. “Başvuru yapıldı” durumu yalnızca senin "
+            "onayınla işaretlenir; uygulama hiçbir yere başvuru göndermez."))
+        self.metrics = QGridLayout()
+        self.metrics.setSpacing(14)
+        self.m_total = MetricCard("Toplam", "0", "Tüm başvurular")
+        self.m_active = MetricCard("Devam ediyor", "0", "Aktif süreçler")
+        self.m_done = MetricCard("Tamamlandı", "0", "Sonuçlanan süreçler")
+        for i, m in enumerate((self.m_total, self.m_active, self.m_done)):
+            self.metrics.addWidget(m, 0, i)
+        self.body.addLayout(self.metrics)
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(28, 22, 28, 22)
-        root.setSpacing(10)
-        root.addWidget(page_header(
-            "Başvurularım",
-            "Takibe aldığın fırsatlar, hazırlık görevleri ve başvuru durumları. “Başvuru yapıldı” durumu yalnızca "
-            "senin onayınla işaretlenir; uygulama hiçbir yere başvuru göndermez."))
-
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.setChildrenCollapsible(False)
-        left = Card()
+        bar = QHBoxLayout()
         self.filter = QComboBox()
         for label, sts in FILTERS:
             self.filter.addItem(label, sts)
         self.filter.currentIndexChanged.connect(lambda _: self.refresh())
-        left.body.addWidget(self.filter)
-        self.list = QListWidget()
-        self.list.setStyleSheet(
-            "QListWidget { background: transparent; border: none; }"
-            "QListWidget::item { padding: 8px; border-radius: 6px; }"
-            f"QListWidget::item:selected {{ background: {t.SURFACE_2}; border-left: 3px solid {t.PURPLE}; }}")
-        self.list.setWordWrap(True)
-        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.list.currentRowChanged.connect(self._select)
-        left.body.addWidget(self.list, 1)
-        hint = QLabel("Fırsat detayından veya “Sana özel” ekranından “Takibe al” ile ekleyebilirsin.")
+        bar.addWidget(self.filter)
+        hint = QLabel("Fırsat ayrıntısından veya “Sana Özel” ekranından “Takibe al” ile ekleyebilirsin.")
         hint.setObjectName("Muted")
-        hint.setWordWrap(True)
-        left.body.addWidget(hint)
-        left.setMinimumWidth(280)
-        left.setMaximumWidth(440)
-        splitter.addWidget(left)
+        bar.addWidget(hint, 1)
+        self.body.addLayout(bar)
 
-        self.detail_content = QWidget()
-        self.detail_content.setObjectName("Page")
-        self.detail = QVBoxLayout(self.detail_content)
-        self.detail.setContentsMargins(0, 0, 8, 0)
+        self.table = QTableWidget(0, len(self.COLUMNS))
+        self.table.setHorizontalHeaderLabels(self.COLUMNS)
+        hh = self.table.horizontalHeader()
+        hh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for c in range(1, len(self.COLUMNS)):
+            hh.setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
+        hh.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.table.verticalHeader().hide()
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setAlternatingRowColors(True)
+        self.table.setShowGrid(False)
+        self.table.verticalHeader().setDefaultSectionSize(38)
+        self.table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        hh.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self.table.currentCellChanged.connect(lambda r, *_: self._select(r))
+        self.body.addWidget(self.table)
+
+        self.detail = QVBoxLayout()
         self.detail.setSpacing(12)
-        splitter.addWidget(scroll_page(self.detail_content))
-        splitter.setStretchFactor(0, 1)
-        splitter.setStretchFactor(1, 2)
-        splitter.setSizes([360, 800])
-        root.addWidget(splitter, 1)
+        self.body.addLayout(self.detail)
+        self.body.addStretch(1)
 
     # ------------------------------------------------------------------ #
     def has_unsaved_input(self) -> bool:
@@ -126,26 +133,51 @@ class ApplicationsPage(QWidget):
         try:
             notes_dirty = self.notes.toPlainText().strip() != (self.current.notes or "").strip()
             return notes_dirty or bool(self.new_task.text().strip())
-        except RuntimeError:  # bileşen silinmiş
+        except (RuntimeError, AttributeError):  # bileşen silinmiş / henüz yok
             return False
+
+    @staticmethod
+    def next_step(v: ApplicationView) -> str:
+        todo = next((t_.title for t_ in v.tasks if not t_.is_done), None)
+        if v.status in (A.ACCEPTED, A.REJECTED, A.COMPLETED, A.WITHDRAWN):
+            return "—"
+        if v.status == A.SUBMITTED:
+            return "Sonucu takip et"
+        return todo or "Durumu güncelle"
 
     def refresh(self, select_id: int | None = None) -> None:
         keep = select_id or (self.current.id if self.current else None)
+        all_views = self.am.list()
+        self.m_total.value.setText(str(len(all_views)))
+        self.m_active.value.setText(str(sum(v.status in ACTIVE + WAITING for v in all_views)))
+        self.m_done.value.setText(str(sum(v.status in FINISHED for v in all_views)))
         self.views = self.am.list(self.filter.currentData())
-        self.list.blockSignals(True)
-        self.list.clear()
+        today = self.am.today()
+        tz = self.data.timezone()
+        self.table.blockSignals(True)
+        self.table.setRowCount(len(self.views))
         target = 0
         for i, v in enumerate(self.views):
             done, total = v.progress
-            when = L.days_left_text(v.deadline, self.am.today()) if v.deadline else "Tarih doğrulanmadı"
-            item = QListWidgetItem(f"{v.opportunity_title}\n{L.APPLICATION[v.status]} · {done}/{total} görev · {when}")
-            item.setData(Qt.ItemDataRole.UserRole, v.id)
-            self.list.addItem(item)
+            dl = (L.fmt_date(v.deadline) + f" ({L.days_left_text(v.deadline, today)})") if v.deadline \
+                else "Doğrulanmadı"
+            cells = [v.opportunity_title, dl, f"{L.APPLICATION[v.status]} · {done}/{total} görev",
+                     self.next_step(v), L.fmt_datetime(v.submitted_at, tz) if v.submitted_at else "—"]
+            for c, text in enumerate(cells):
+                it = QTableWidgetItem(text)
+                if c == 2:
+                    it.setForeground(QBrush(QColor(STATUS_COLORS[v.status])))
+                if c == 1 and v.deadline and v.deadline < today and v.status in ACTIVE:
+                    it.setForeground(QBrush(QColor(t.RED)))
+                self.table.setItem(i, c, it)
             if v.id == keep:
                 target = i
-        self.list.blockSignals(False)
+        self.table.blockSignals(False)
+        # Tablo sayfayla birlikte kayar: yüksekliği satır sayısına göre (iç kaydırma çubuğu yok).
+        self.table.setFixedHeight(self.table.horizontalHeader().sizeHint().height() + 4
+                                  + 38 * max(1, len(self.views)))
         if self.views:
-            self.list.setCurrentRow(target)
+            self.table.selectRow(target)
             self._select(target)
         else:
             self.current = None
@@ -154,7 +186,6 @@ class ApplicationsPage(QWidget):
             card.body.addWidget(EmptyState("Bu listede başvuru yok",
                                            "Bir fırsatı takibe aldığında hazırlık görevleriyle birlikte burada görünür."))
             self.detail.addWidget(card)
-            self.detail.addStretch(1)
 
     def _select(self, row: int) -> None:
         if row < 0 or row >= len(self.views):

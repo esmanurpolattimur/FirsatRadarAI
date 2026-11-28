@@ -360,7 +360,7 @@ Ayrıntılı rapor: [TEST_RAPORU.md](TEST_RAPORU.md).
   EXE paketi; paketlenmiş **pencereli ve konsol** sürüm gerçek Windows masaüstünde öz testten
   geçiyor; zip olarak indirilebilir; `v*` etiketinde GitHub sürüm sayfası.
 - **Öz test** (`FirsatRadarAI-cli.exe --self-test rapor.json`): saat dilimi, veritabanı,
-  puanlama, zamanlayıcı, pencere ve 14 ekran, tepsi, Windows bildirimi, başlangıç kaydı, takvim
+  puanlama, zamanlayıcı, pencere ve bütün ekranlar, tepsi, Windows bildirimi, başlangıç kaydı, takvim
   dosyası, HTTPS. Windows Server 2025'te bütün adımlar başarılı ([çalışma](https://github.com/esmanurpolattimur/FirsatRadarAI/actions/runs/46193614776)).
 - **Windows uyumluluğu**: bildirimler için AppUserModelID kaydı (uygulama adı/simgesi), UTF-8
   konsol çıktısı, konsolsuz pakette güvenli loglama, saat dilimi verisi ve HTTPS sertifikaları
@@ -369,6 +369,31 @@ Ayrıntılı rapor: [TEST_RAPORU.md](TEST_RAPORU.md).
 - **Windows'ta bulunan ve düzeltilen hata**: yardımcı betikler Windows konsolunun cp1252
   kodlaması yüzünden Türkçe karakterde çöküyordu.
 - Kurulum kılavuzu: [KURULUM_WINDOWS.md](KURULUM_WINDOWS.md).
+
+## Arayüz yenilemesi — kullanıcı tasarımı ✅ (sürüm 1.1.0)
+
+Arayüz, kullanıcının verdiği `firsat_radar_ui.py` tasarımına göre baştan yazıldı. Tasarımdaki
+sabit örnek veriler yerine her yerde gerçek veritabanı verisi kullanılır.
+
+- **Açık tema (varsayılan)**: beyaz kenar çubuğu, mavi vurgu (#2864F0), 14 px köşeli kartlar,
+  üst arama çubuğu, tema (☼/☾) ve bildirim (♧) düğmeleri, kenar çubuğu altında profil kartı.
+  Eski koyu tema ☾ düğmesiyle veya Ayarlar → Uygulama tercihleri'nden seçilebilir.
+- **Menü** (tasarımdaki 8 ekran + Hazırlık Merkezi): Ana Panel, Fırsat Keşfet, Sana Özel,
+  Hazırlık Merkezi, Takvim, Başvuru Takibi, Proje Portföyü, Bildirimler, Ayarlar.
+- **Ana Panel**: degrade afiş, 4 metrik (son 7 günde yeni fırsat, 14 gün içindeki tarihler,
+  aktif başvuru, portföy projesi), “%93 uyum” rozetli öne çıkan fırsatlar, tahmin kartları
+  (çubuk = o güven seviyesinin geriye dönük testte ölçülen isabet oranı), yapılacaklar.
+- **Fırsat Keşfet**: kategori / alan / konum / durum / sıralama filtreleri. Eski
+  Yarışmalar, Stajlar, Girişimcilik ve Akademi ekranları buradaki kategori filtresine taşındı;
+  üstteki arama kutusu da buraya yönlendirir.
+- **Takvim**: ay tablosu, seçili gün ve önümüzdeki 30 gün listesi, .ics dışa aktarma.
+- **Başvuru Takibi**: Toplam / Devam ediyor / Tamamlandı metrikleri ve Fırsat · Son başvuru ·
+  Durum · Sonraki adım (ilk tamamlanmamış görev) · Başvuru tarihi tablosu; seçilen başvurunun
+  durum, görev ve notları altında.
+- **Proje Portföyü**: proje kartları, “Düzenle” penceresi, “+ Yeni proje ekle”.
+- **Bildirim Merkezi**: göreli zamanlı bildirim kartları (Aç, Yarın hatırlat, Okundu).
+- **Ayarlar**: profil bilgileri, ilgi alanları ve beceriler, bildirim ve uygulama tercihleri,
+  veri kaynakları (tarama düğmeleri), yedekleme.
 
 ## Sonraki sürümler (plan bölüm 15.1)
 

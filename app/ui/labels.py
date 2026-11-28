@@ -22,25 +22,33 @@ CATEGORY = {
     OpportunityCategory.OTHER: "Diğer",
 }
 
-STATUS = {
-    OpportunityStatus.ANNOUNCED: ("Duyuruldu", t.BLUE),
-    OpportunityStatus.UPCOMING: ("Yakında açılacak", t.BLUE),
-    OpportunityStatus.OPEN: ("Açık", t.GREEN),
-    OpportunityStatus.CLOSING_SOON: ("Kapanmak üzere", t.AMBER),
-    OpportunityStatus.CLOSED: ("Kapandı", t.GRAY),
-    OpportunityStatus.POSTPONED: ("Ertelendi", t.AMBER),
-    OpportunityStatus.CANCELLED: ("İptal", t.RED),
-    OpportunityStatus.UNKNOWN: ("Bilinmiyor", t.GRAY),
-    OpportunityStatus.PREDICTED: ("Tahmin", t.PURPLE),
-}
+def refresh_colors() -> None:
+    """Durum/doğrulama renklerini geçerli temadan yeniden kurar (tema değişince çağrılır)."""
+    global STATUS, VERIFICATION
+    STATUS = {
+        OpportunityStatus.ANNOUNCED: ("Duyuruldu", t.BLUE),
+        OpportunityStatus.UPCOMING: ("Yakında açılacak", t.BLUE),
+        OpportunityStatus.OPEN: ("Açık", t.GREEN),
+        OpportunityStatus.CLOSING_SOON: ("Kapanmak üzere", t.AMBER),
+        OpportunityStatus.CLOSED: ("Kapandı", t.GRAY),
+        OpportunityStatus.POSTPONED: ("Ertelendi", t.AMBER),
+        OpportunityStatus.CANCELLED: ("İptal", t.RED),
+        OpportunityStatus.UNKNOWN: ("Bilinmiyor", t.GRAY),
+        OpportunityStatus.PREDICTED: ("Tahmin", t.PURPLE),
+    }
 
-VERIFICATION = {
-    VerificationStatus.VERIFIED_OFFICIAL: ("Resmî kaynak", t.GREEN),
-    VerificationStatus.SECONDARY_SOURCE: ("İkincil kaynak", t.BLUE),
-    VerificationStatus.UNVERIFIED: ("Doğrulanmadı", t.GRAY),
-    VerificationStatus.SUSPICIOUS: ("Şüpheli", t.RED),
-    VerificationStatus.DEMO: ("DEMO", t.AMBER),
-}
+    VERIFICATION = {
+        VerificationStatus.VERIFIED_OFFICIAL: ("Resmî kaynak", t.GREEN),
+        VerificationStatus.SECONDARY_SOURCE: ("İkincil kaynak", t.BLUE),
+        VerificationStatus.UNVERIFIED: ("Doğrulanmadı", t.GRAY),
+        VerificationStatus.SUSPICIOUS: ("Şüpheli", t.RED),
+        VerificationStatus.DEMO: ("DEMO", t.AMBER),
+    }
+
+
+STATUS: dict = {}
+VERIFICATION: dict = {}
+refresh_colors()
 
 APPLICATION = {
     ApplicationStatus.DISCOVERED: "Keşfedildi",

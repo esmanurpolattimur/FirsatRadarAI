@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QTime
+from PySide6.QtCore import QTime, QTimer
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSpinBox,
-    QTimeEdit,
+    QTimeEdit, QVBoxLayout, QWidget,
 )
 
 import config
@@ -16,9 +16,11 @@ from app.database.models import OpportunityCategory
 from app.database.repository import SettingsRepository
 from app.ui import labels as L
 from app.ui import theme as t
-from app.ui.components.widgets import Card, scroll_page
+from app.ui.components.widgets import Card, ScrollPage, page_header
 from app.ui.data import UIData
-from app.ui.pages.base import Page
+from app.portfolio.profile_manager import ProfileManager
+from app.ui.pages.portfolio import ProfileTab, SkillsTab
+from app.ui.pages.sources import SourcesPage
 
 
 def _num(st: dict, key: str, default):
@@ -31,25 +33,34 @@ def _time(value: str | None, default: str) -> QTime:
     return t_ if t_.isValid() else QTime.fromString(default, "HH:mm")
 
 
-class SettingsPage(Page):
-    title = "Ayarlar"
-    subtitle = "Bildirim, uygulama ve veri ayarları."
+class SettingsPage(ScrollPage):
+    """Ayarlar (tasarım: firsat_radar_ui.py → settings): profil, beceriler, bildirim ve uygulama tercihleri,
+    veri kaynakları ve yedekleme."""
 
-    def __init__(self, data: UIData) -> None:
-        super().__init__(data)
-        from PySide6.QtWidgets import QVBoxLayout, QWidget
+    def __init__(self, data: UIData, source_manager=None, window=None) -> None:
+        super().__init__()
+        self.data = data
+        self.window_ref = window
+        lay = self.body
+        lay.addWidget(page_header("Ayarlar", "Profilini, bildirimlerini ve veri kaynaklarını yönet."))
+        self.sections: dict[str, QWidget] = {}
 
-        content = QWidget()
-        content.setObjectName("Page")
-        lay = QVBoxLayout(content)
-        lay.setContentsMargins(0, 0, 8, 0)
-        lay.setSpacing(14)
+        # --- Profil ve beceriler (eşleştirmede kullanılır)
+        self.profile_tab = ProfileTab(ProfileManager(data.db))
+        self.skills_tab = SkillsTab(ProfileManager(data.db))
+        self.sections["profile"] = self._section("Profil bilgileri", "Ad soyad, üniversite ve bölüm, hedefler. "
+                                                 "Fırsat eşleştirmesinde kullanılır.")
+        lay.addWidget(self.profile_tab)
+        self.sections["skills"] = self._section("İlgi alanları ve beceriler",
+                                                "Seviyeler ve önem katsayıları uygunluk puanını etkiler.")
+        lay.addWidget(self.skills_tab)
 
         # --- Bildirimler
-        notif = Card("Bildirimler")
+        notif = Card("Bildirim tercihleri")
+        self.sections["notifications"] = notif
         form = QFormLayout()
         form.setHorizontalSpacing(18)
-        self.enabled = QCheckBox("Masaüstü bildirimlerini göster")
+        self.enabled = QCheckBox("Masaüstü bildirimlerini göster (yeni fırsat, son başvuru ve tahmini açılış bildirimleri)")
         self.quiet_start = QTimeEdit()
         self.quiet_end = QTimeEdit()
         for w in (self.quiet_start, self.quiet_end):
@@ -100,15 +111,18 @@ class SettingsPage(Page):
         lay.addWidget(notif)
 
         # --- Uygulama
-        app_card = Card("Uygulama")
+        app_card = Card("Uygulama tercihleri")
+        self.sections["app"] = app_card
         aform = QFormLayout()
         self.tray = QCheckBox("Pencere kapatılınca sistem tepsisine küçült (arka planda takip sürer)")
         self.autostart = QCheckBox("Windows açılışında başlat")
         if not autostart.is_supported():
             self.autostart.setEnabled(False)
             self.autostart.setToolTip("Yalnızca Windows'ta kullanılabilir.")
+        self.light_theme = QCheckBox("Açık tema (kapalıysa koyu tema)")
         aform.addRow("", self.tray)
         aform.addRow("", self.autostart)
+        aform.addRow("", self.light_theme)
         self.info = QLabel()
         self.info.setObjectName("Muted")
         self.info.setWordWrap(True)
@@ -121,14 +135,27 @@ class SettingsPage(Page):
         self.status.setWordWrap(True)
         save = QPushButton("Ayarları kaydet")
         save.setObjectName("Primary")
+        save.setToolTip("Bildirim ve uygulama tercihlerini kaydeder. Profil kendi düğmesiyle kaydedilir.")
         save.clicked.connect(self.save)
         save_row.addWidget(self.status, 1)
         save_row.addStretch(1)
         save_row.addWidget(save)
         lay.addLayout(save_row)
 
+        # --- Veri kaynakları
+        src = Card("Veri kaynakları")
+        self.sections["sources"] = src
+        sub = QLabel("Fırsatların toplandığı internet kaynakları, tarama sıklıkları ve sağlık durumları.")
+        sub.setObjectName("Muted")
+        sub.setWordWrap(True)
+        src.body.addWidget(sub)
+        self.sources = SourcesPage(data, source_manager)
+        src.body.addWidget(self.sources)
+        lay.addWidget(src)
+
         # --- Yedekleme
         backup = Card("Yedekleme")
+        self.sections["backup"] = backup
         row = QHBoxLayout()
         b1 = QPushButton("Şimdi yedekle")
         b1.clicked.connect(self._backup)
@@ -140,9 +167,31 @@ class SettingsPage(Page):
         backup.body.addLayout(row)
         lay.addWidget(backup)
         lay.addStretch(1)
-        self.root.addWidget(scroll_page(content), 1)
+
+    def _section(self, title: str, subtitle: str) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(0, 6, 0, 0)
+        v.setSpacing(2)
+        a = QLabel(title)
+        a.setObjectName("SectionTitle")
+        b = QLabel(subtitle)
+        b.setObjectName("Muted")
+        b.setWordWrap(True)
+        v.addWidget(a)
+        v.addWidget(b)
+        self.body.addWidget(w)
+        return w
+
+    def show_section(self, key: str) -> None:
+        w = self.sections.get(key)
+        if w is not None:
+            QTimer.singleShot(0, lambda: self.scroll_to(w))
 
     def refresh(self) -> None:
+        self.profile_tab.load()
+        self.skills_tab.load()
+        self.sources.refresh()
         with self.data.db.session() as s:
             st = SettingsRepository(s).all()
         quiet = st.get("notifications.quiet_hours") or {}
@@ -159,6 +208,7 @@ class SettingsPage(Page):
         self.tray.setChecked(bool(st["app.minimize_to_tray"]))
         enabled = autostart.is_enabled() if autostart.is_supported() else bool(st["app.start_with_windows"])
         self.autostart.setChecked(enabled)
+        self.light_theme.setChecked(t.CURRENT == "light")
         self.info.setText(f"Sürüm {config.APP_VERSION} · Veri klasörü: {config.DATA_DIR} · Saat dilimi: {st['timezone']}")
         self.status.clear()
 
@@ -194,6 +244,10 @@ class SettingsPage(Page):
         bus.publish("settings.changed")
         self.status.setStyleSheet(f"color: {t.GREEN if ok else t.AMBER};")
         self.status.setText(message)
+        theme = "light" if self.light_theme.isChecked() else "dark"
+        if theme != t.CURRENT and self.window_ref is not None:
+            win = self.window_ref
+            QTimer.singleShot(0, lambda: win.set_theme(theme))  # arayüz yeniden kurulur
 
     def _backup(self) -> None:
         try:

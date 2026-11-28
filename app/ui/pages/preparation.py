@@ -90,10 +90,10 @@ class PreparationPage(QWidget):
         self.engine = PredictionEngine(data.db)
         self._thread = None
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(28, 22, 28, 8)
+        outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(10)
         outer.addWidget(page_header(
-            "Hazırlık merkezi",
+            "Hazırlık Merkezi",
             "Geçmiş yıllardaki resmî çağrı duyurularından hareketle yaklaşan dönemlerin tahmini. "
             "Tahminler resmî başvuru tarihi değildir ve takvimde gösterilmez."))
         self.summary = Notice("")

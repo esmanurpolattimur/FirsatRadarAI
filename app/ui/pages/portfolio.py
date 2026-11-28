@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
-    QSpinBox, QDoubleSpinBox, QSplitter, QTabWidget, QVBoxLayout, QWidget,
+    QSpinBox, QDoubleSpinBox, QVBoxLayout, QWidget,
 )
 
 from app.database.models import SkillLevel
@@ -17,7 +17,9 @@ from app.portfolio.project_manager import (
 from app.portfolio.validation import ValidationError
 from app.ui import labels as L
 from app.ui import theme as t
-from app.ui.components.widgets import Card, page_header, scroll_page
+from app.ui.components.widgets import (
+    Badge, Card, EmptyState, LinkLabel, ScrollPage, TextLabel, clear_layout, page_header, scroll_page,
+)
 from app.ui.data import UIData
 from app.ui.pages.tables import fill_table, make_table
 
@@ -94,7 +96,7 @@ class ProfileTab(QWidget):
         content = QWidget()
         content.setObjectName("Page")
         lay = QVBoxLayout(content)
-        lay.setContentsMargins(0, 12, 0, 0)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(12)
 
         self.f: dict[str, QWidget] = {
@@ -153,11 +155,9 @@ class ProfileTab(QWidget):
         bar.addStretch(1)
         bar.addWidget(save)
         lay.addLayout(bar)
-        lay.addStretch(1)
-
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(scroll_page(content))
+        outer.addWidget(content)
 
     def load(self) -> None:
         p = self.pm.load().profile
@@ -232,7 +232,7 @@ class SkillsTab(QWidget):
         self.pm = manager
         self.skills: list[SkillData] = []
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 12, 0, 0)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(14)
 
         skills = Card("Teknik yetkinlikler")
@@ -243,6 +243,7 @@ class SkillsTab(QWidget):
         skills.body.addWidget(hint)
         self.table = make_table(["Beceri", "Seviye", "Kanıt", "Son güncelleme"])
         self.table.doubleClicked.connect(lambda _: self.edit_skill())
+        self.table.setMinimumHeight(260)
         skills.body.addWidget(self.table, 1)
         row = QHBoxLayout()
         add = _primary("Beceri ekle")
@@ -450,175 +451,147 @@ class ProjectEditor(QWidget):
         self._loaded = self.collect()
 
 
-class ProjectsTab(QWidget):
-    def __init__(self, manager: ProjectManager) -> None:
-        super().__init__()
+class ProjectDialog(QDialog):
+    """Bir projeyi düzenleme / yeni proje ekleme penceresi (tasarımdaki “Düzenle” düğmesi)."""
+
+    def __init__(self, manager: ProjectManager, project: ProjectData | None, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
         self.pm = manager
-        self.projects: list[ProjectData] = []
+        self.saved_id: int | None = None
+        self.deleted = False
+        self.setWindowTitle(f"Projeyi düzenle: {project.name}" if project else "Yeni proje")
+        self.resize(760, 720)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 12, 0, 0)
-
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.setChildrenCollapsible(False)
-
-        left = Card("Projeler")
-        self.list = QListWidget()
-        self.list.setStyleSheet(
-            f"QListWidget {{ background: transparent; border: none; }}"
-            f"QListWidget::item {{ padding: 8px; border-radius: 6px; }}"
-            f"QListWidget::item:selected {{ background: {t.SURFACE_2}; border-left: 3px solid {t.PURPLE}; }}")
-        self.list.currentRowChanged.connect(self._on_select)
-        left.body.addWidget(self.list, 1)
-        new = _primary("Yeni proje")
-        new.clicked.connect(self.new_project)
-        left.body.addWidget(new)
-        left.setMinimumWidth(240)
-        splitter.addWidget(left)
-
-        right = QWidget()
-        rl = QVBoxLayout(right)
-        rl.setContentsMargins(0, 0, 0, 0)
         self.missing = QLabel()
         self.missing.setObjectName("Notice")
         self.missing.setWordWrap(True)
-        rl.addWidget(self.missing)
+        lay.addWidget(self.missing)
         self.editor = ProjectEditor()
-        rl.addWidget(self.editor, 1)
+        self.editor.load(project)
+        lay.addWidget(self.editor, 1)
+        miss = project.missing_fields() if project else []
+        self.missing.setText("Eşleştirmeyi güçlendirmek için doldurulması önerilen alanlar: " + ", ".join(miss))
+        self.missing.setVisible(bool(miss))
         bar = QHBoxLayout()
         self.status = _status_label()
         self.delete_btn = _danger("Projeyi sil")
+        self.delete_btn.setEnabled(project is not None)
         self.delete_btn.clicked.connect(self.delete_project)
+        cancel = QPushButton("Vazgeç")
+        cancel.clicked.connect(self.reject)
         save = _primary("Kaydet")
         save.clicked.connect(self.save)
         bar.addWidget(self.status, 1)
-        bar.addStretch(1)
         bar.addWidget(self.delete_btn)
+        bar.addWidget(cancel)
         bar.addWidget(save)
-        rl.addLayout(bar)
-        splitter.addWidget(right)
-        splitter.setStretchFactor(0, 1)
-        splitter.setStretchFactor(1, 3)
-        lay.addWidget(splitter, 1)
-        self._ignore_select = False
-
-    def load(self, select_id: int | None = None) -> None:
-        current = select_id if select_id is not None else self.editor.project_id
-        self.projects = self.pm.list()
-        self._ignore_select = True
-        self.list.clear()
-        target = 0
-        for i, p in enumerate(self.projects):
-            missing = len(p.missing_fields())
-            item = QListWidgetItem(p.name + (f"\n{missing} eksik alan" if missing else "\nBilgiler tam"))
-            item.setData(Qt.ItemDataRole.UserRole, p.id)
-            self.list.addItem(item)
-            if p.id == current:
-                target = i
-        self._ignore_select = False
-        if self.projects:
-            self.list.setCurrentRow(target)
-            self._on_select(target, force=True)
-        else:
-            self.new_project()
-
-    def _confirm_discard(self) -> bool:
-        if not self.editor.is_dirty():
-            return True
-        return QMessageBox.question(self, "Kaydedilmemiş değişiklikler",
-                                    "Bu projede kaydedilmemiş değişiklikler var. Vazgeçilsin mi?") \
-            == QMessageBox.StandardButton.Yes
-
-    def _on_select(self, row: int, force: bool = False) -> None:
-        if self._ignore_select or row < 0 or row >= len(self.projects):
-            return
-        p = self.projects[row]
-        if not force and p.id == self.editor.project_id:
-            return
-        if not force and not self._confirm_discard():
-            self._ignore_select = True
-            prev = next((i for i, x in enumerate(self.projects) if x.id == self.editor.project_id), -1)
-            self.list.setCurrentRow(prev)
-            self._ignore_select = False
-            return
-        self.editor.load(p)
-        self._update_missing(p)
-        self.delete_btn.setEnabled(True)
-        self.status.hide()
-
-    def _update_missing(self, p: ProjectData) -> None:
-        missing = p.missing_fields()
-        self.missing.setText("Eşleştirmeyi güçlendirmek için doldurulması önerilen alanlar: " + ", ".join(missing)
-                             if missing else "")
-        self.missing.setVisible(bool(missing))
-
-    def new_project(self) -> None:
-        if self.editor.project_id is not None and not self._confirm_discard():
-            return
-        self._ignore_select = True
-        self.list.clearSelection()
-        self.list.setCurrentRow(-1)
-        self._ignore_select = False
-        self.editor.load(None)
-        self.missing.hide()
-        self.delete_btn.setEnabled(False)
-        self.status.hide()
+        lay.addLayout(bar)
 
     def save(self) -> None:
         try:
-            pid = self.pm.save(self.editor.collect())
+            self.saved_id = self.pm.save(self.editor.collect())
         except ValidationError as e:
             _show_status(self.status, e.message, ok=False)
             if e.field in self.editor.f:
                 self.editor.f[e.field].setFocus()
             return
-        self.editor.project_id = pid
         self.editor.mark_clean()
-        self.load(select_id=pid)
-        _show_status(self.status, "Proje kaydedildi.", ok=True)
+        self.accept()
 
     def delete_project(self) -> None:
         pid = self.editor.project_id
         if pid is None:
             return
-        name = self.editor.collect().name
-        if QMessageBox.question(self, "Projeyi sil", f"“{name}” projesi kalıcı olarak silinsin mi?") \
+        if QMessageBox.question(self, "Projeyi sil", f"“{self.editor.f['name'].text()}” silinsin mi?") \
+                == QMessageBox.StandardButton.Yes:
+            self.pm.delete(pid)
+            self.deleted = True
+            self.accept()
+
+    def reject(self) -> None:
+        if self.editor.is_dirty() and QMessageBox.question(
+                self, "Kaydedilmemiş değişiklikler", "Kaydedilmemiş değişiklikler var. Vazgeçilsin mi?") \
                 != QMessageBox.StandardButton.Yes:
             return
-        self.pm.delete(pid)
-        self.editor.project_id = None
-        self.editor.mark_clean()
-        self.load()
+        super().reject()
 
 
-# --------------------------------------------------------------------------- #
+class ProjectCard(Card):
+    def __init__(self, p: ProjectData, on_edit) -> None:
+        super().__init__()
+        h = QHBoxLayout()
+        h.setSpacing(14)
+        icon = QLabel("▣")
+        icon.setFixedSize(42, 42)
+        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon.setStyleSheet(f"background: {t.ICON_BG}; color: {t.PRIMARY_TEXT}; border-radius: 10px; font-size: 15pt;")
+        h.addWidget(icon, alignment=Qt.AlignmentFlag.AlignTop)
+        z = QVBoxLayout()
+        z.setSpacing(3)
+        name = TextLabel(p.name)
+        name.setObjectName("CardTitle")
+        z.addWidget(name)
+        desc = TextLabel(p.description or "Açıklama eklenmemiş.")
+        desc.setObjectName("Muted")
+        desc.setWordWrap(True)
+        z.addWidget(desc)
+        tags = " • ".join((p.technologies or [])[:5] + (p.domains or [])[:3])
+        if tags:
+            tl = TextLabel(tags)
+            tl.setObjectName("Muted")
+            tl.setWordWrap(True)
+            z.addWidget(tl)
+        meta = QHBoxLayout()
+        if p.stage:
+            meta.addWidget(Badge(p.stage, t.PURPLE))
+        missing = p.missing_fields()
+        meta.addWidget(Badge(f"{len(missing)} eksik alan", t.AMBER) if missing else Badge("Bilgiler tam", t.GREEN))
+        if missing:
+            meta.itemAt(meta.count() - 1).widget().setToolTip("Eksik: " + ", ".join(missing))
+        if p.github_url:
+            meta.addWidget(LinkLabel(p.github_url, "GitHub ↗"))
+        meta.addStretch(1)
+        z.addLayout(meta)
+        h.addLayout(z, 1)
+        edit = QPushButton("Düzenle")
+        edit.clicked.connect(lambda: on_edit(p))
+        h.addWidget(edit, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self.body.addLayout(h)
 
 
-class PortfolioPage(QWidget):
+class PortfolioPage(ScrollPage):
+    """Proje Portföyü (tasarım: firsat_radar_ui.py → portfolio). Profil ve beceriler Ayarlar'da."""
+
     def __init__(self, data: UIData) -> None:
         super().__init__()
-        self.setObjectName("Page")
         self.data = data
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(28, 22, 28, 22)
-        lay.setSpacing(8)
-        lay.addWidget(page_header("Profil ve projelerim",
-                                  "Fırsat eşleştirmesinde kullanılan bilgiler. Ne kadar eksiksiz olursa "
-                                  "uygunluk puanları o kadar isabetli olur."))
-        self.tabs = QTabWidget()
-        self.profile_tab = ProfileTab(ProfileManager(data.db))
-        self.skills_tab = SkillsTab(ProfileManager(data.db))
-        self.projects_tab = ProjectsTab(ProjectManager(data.db))
-        self.tabs.addTab(self.profile_tab, "Profil")
-        self.tabs.addTab(self.skills_tab, "Beceriler ve ilgi alanları")
-        self.tabs.addTab(self.projects_tab, "Projeler")
-        self.tabs.currentChanged.connect(lambda _: self._load_current())
-        lay.addWidget(self.tabs, 1)
-
-    def _load_current(self) -> None:
-        w = self.tabs.currentWidget()
-        if w is self.projects_tab and self.projects_tab.editor.is_dirty():
-            return  # düzenlemeyi ezme
-        w.load()
+        self.pm = ProjectManager(data.db)
+        self.projects: list[ProjectData] = []
+        self.body.addWidget(page_header(
+            "Proje Portföyü", "Projelerini fırsatlarla eşleştirerek başvurularında yeniden kullan. Açıklama, "
+                              "teknoloji ve alan bilgisi ne kadar eksiksizse eşleştirme o kadar isabetli olur."))
+        self.list = QVBoxLayout()
+        self.list.setSpacing(12)
+        self.body.addLayout(self.list)
+        self.new_btn = QPushButton("+ Yeni proje ekle")
+        self.new_btn.clicked.connect(lambda: self.edit(None))
+        self.body.addWidget(self.new_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.body.addStretch(1)
 
     def refresh(self) -> None:
-        self._load_current()
+        clear_layout(self.list)
+        self.projects = self.pm.list()
+        if not self.projects:
+            card = Card()
+            card.body.addWidget(EmptyState("Henüz proje yok",
+                                           "Projelerini eklediğinde fırsatlar bu projelerle de eşleştirilir."))
+            self.list.addWidget(card)
+        for p in self.projects:
+            self.list.addWidget(ProjectCard(p, self.edit))
+
+    def dialog(self, project: ProjectData | None) -> ProjectDialog:
+        return ProjectDialog(self.pm, project, self)
+
+    def edit(self, project: ProjectData | None) -> None:
+        self.dialog(project).exec()
+        self.refresh()

@@ -9,10 +9,10 @@ from PySide6.QtWidgets import QApplication
 
 import config
 from app.core.application import AppContext
-from app.ui.components.icons import app_icon, write_arrow_icons
+from app.ui import theme
+from app.ui.components.icons import app_icon, write_ui_icons
 from app.ui.data import UIData
 from app.ui.main_window import MainWindow
-from app.ui.theme import build_stylesheet
 
 
 def create_qt_app(argv: list[str] | None = None) -> QApplication:
@@ -22,11 +22,27 @@ def create_qt_app(argv: list[str] | None = None) -> QApplication:
     app.setOrganizationName(config.APP_ID)
     app.setWindowIcon(app_icon())
     app.setStyle("Fusion")
-    up, down = write_arrow_icons(config.CACHE_DIR / "ui")
-    app.setStyleSheet(build_stylesheet(up, down))
+    apply_app_style(app)
     # Tepsiye küçültülünce son pencere gizlense de uygulama kapanmasın.
     app.setQuitOnLastWindowClosed(False)
     return app
+
+
+def apply_app_style(app: QApplication) -> None:
+    """Geçerli temanın stil sayfasını uygular (tema değişince yeniden çağrılır)."""
+    from PySide6.QtGui import QFont
+
+    app.setFont(QFont("Segoe UI", 10))
+    app.setStyleSheet(theme.build_stylesheet(write_ui_icons(config.CACHE_DIR / "ui")))
+
+
+def load_theme(db) -> str:
+    """Kayıtlı temayı (varsayılan: açık tema) uygular."""
+    from app.database.repository import SettingsRepository
+
+    with db.session() as s:
+        name = SettingsRepository(s).get("app.theme") or "light"
+    return theme.apply(name)
 
 
 class _MainThreadNotifier(QObject):
@@ -62,6 +78,7 @@ def run_gui(ctx: AppContext, minimized: bool = False) -> int:
     from app.notifications.windows_toast import choose_notifier
     from app.scheduler.scheduler_manager import SchedulerManager
 
+    load_theme(ctx.db)
     app = create_qt_app()
     # Tek kopya: iki kopya iki zamanlayıcı demektir (çift tarama, çift bildirim).
     from PySide6.QtCore import QLockFile

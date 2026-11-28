@@ -1,49 +1,49 @@
-"""Sana özel: gerekçeli uygunluk puanına göre sıralı fırsatlar (bölüm 6.3)."""
+"""Sana Özel (tasarım: firsat_radar_ui.py → personal): profil özeti + gerekçeli eşleşmeler (bölüm 6.3)."""
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSpinBox, QVBoxLayout,
+    QWidget,
 )
 
 from app.database.models import OpportunityCategory as C
 from app.ui import labels as L
 from app.ui import theme as t
 from app.ui.components.widgets import (
-    TextLabel, esc,
-    Badge, Card, EmptyState, LinkLabel, Notice, clear_layout, page_header, scroll_page,
+    Badge, Card, EmptyState, LinkLabel, Notice, OppRow, ScrollPage, TextLabel, clear_layout, esc, page_header,
+    score_colors,
 )
 from app.ui.data import OpportunityRow, UIData
+from app.ui.pages.dashboard import opp_meta
 
 CATEGORY_FILTERS = [
     ("Bütün kategoriler", None),
-    ("Yarışma / Hackathon", [C.COMPETITION, C.EVENT]),
-    ("Staj / Kariyer", [C.INTERNSHIP]),
+    ("Hackathon ve yarışmalar", [C.COMPETITION, C.EVENT]),
+    ("Staj ve kariyer", [C.INTERNSHIP]),
     ("Girişimcilik ve destekler", [C.ENTREPRENEURSHIP, C.RESEARCH_GRANT]),
     ("Eğitim, burs, araştırma", [C.EDUCATION, C.SCHOLARSHIP, C.RESEARCH]),
 ]
 
 
 def score_color(score: float, blocked: bool) -> str:
-    if blocked:
-        return t.RED
-    if score >= 75:
-        return t.GREEN
-    if score >= 55:
-        return t.BLUE
-    return t.GRAY
+    return score_colors(score, blocked)[0]
 
 
-class ScoreBadge(QLabel):
-    def __init__(self, score: float, blocked: bool) -> None:
-        super().__init__(f"{score:.0f}")
-        color = score_color(score, blocked)
-        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setFixedSize(54, 54)
-        self.setToolTip("Uygunluk puanı (0–100)" + (" — zorunlu şart engeli var" if blocked else ""))
-        self.setStyleSheet(f"QLabel {{ border: 3px solid {color}; border-radius: 27px; color: {color};"
-                           f" font-size: 15pt; font-weight: 700; }}")
+def profile_completeness(p: dict) -> tuple[int, list[str]]:
+    """Eşleştirmeyi etkileyen profil alanlarının doluluk oranı ve eksikler."""
+    checks = [
+        ("Ad soyad", bool(p.get("full_name"))), ("Bölüm", bool(p.get("department"))),
+        ("Sınıf", bool(p.get("grade"))), ("Şehir", bool(p.get("city"))),
+        ("Kariyer hedefleri", bool(p.get("career_goals"))), ("En az 5 beceri", len(p.get("skills", [])) >= 5),
+        ("En az 3 ilgi alanı", len(p.get("interests", [])) >= 3),
+    ]
+    for pr in p.get("projects", []):
+        checks.append((f"{pr['name']}: açıklama", bool(pr.get("description"))))
+        checks.append((f"{pr['name']}: teknolojiler", bool(pr.get("technologies"))))
+    done = sum(ok for _, ok in checks)
+    return round(100 * done / len(checks)), [name for name, ok in checks if not ok]
 
 
 class MatchCard(Card):
@@ -53,34 +53,13 @@ class MatchCard(Card):
     def __init__(self, r: OpportunityRow, today) -> None:
         super().__init__()
         m = r.match
-        top = QHBoxLayout()
-        top.setSpacing(14)
-        top.addWidget(ScoreBadge(r.match_score or 0, r.has_blockers), alignment=Qt.AlignmentFlag.AlignTop)
-        head = QVBoxLayout()
-        head.setSpacing(3)
-        title = TextLabel(r.title)
-        title.setWordWrap(True)
-        title.setStyleSheet("font-size: 11pt; font-weight: 600;")
-        head.addWidget(title)
-        meta = TextLabel(f"{r.organization or 'Kurum bilinmiyor'} · {L.CATEGORY[r.category]} · "
-                      + (f"Son başvuru {L.fmt_date(r.deadline)} ({L.days_left_text(r.deadline, today)})"
-                         if r.deadline else "Son başvuru tarihi doğrulanmadı"))
-        meta.setObjectName("Muted")
-        meta.setWordWrap(True)
-        head.addWidget(meta)
-        badges = QHBoxLayout()
-        badges.setSpacing(6)
-        st, sc = L.STATUS[r.status]
-        vt, vc = L.VERIFICATION[r.verification]
-        badges.addWidget(Badge(st, sc))
-        badges.addWidget(Badge(vt, vc))
-        for name in (m.related_projects if m else [])[:3]:
-            badges.addWidget(Badge(f"Proje: {name}", t.PURPLE))
-        badges.addStretch(1)
-        head.addLayout(badges)
-        top.addLayout(head, 1)
-        self.body.addLayout(top)
-
+        badges = [Badge(*L.STATUS[r.status]), Badge(*L.VERIFICATION[r.verification])]
+        badges += [Badge(f"Proje: {name}", t.PURPLE) for name in (m.related_projects if m else [])[:3]]
+        head = OppRow(r.title, opp_meta(r, today), r.match_score, r.has_blockers, badges=badges)
+        head.setObjectName("Plain")
+        head.setStyleSheet("QFrame#Plain { border: none; background: transparent; }")
+        head.clicked.connect(lambda: self.open_detail.emit(r.id))
+        self.body.addWidget(head)
         if m and m.blockers:
             for b in m.blockers:
                 self.body.addWidget(Notice("Engel: " + b))
@@ -97,15 +76,15 @@ class MatchCard(Card):
                 rec.setWordWrap(True)
                 rec.setTextFormat(Qt.TextFormat.RichText)
                 self.body.addWidget(rec)
-
         actions = QHBoxLayout()
+        track = QPushButton("Takibe al")
+        track.setObjectName("Primary")
+        track.setToolTip("Başvuru Takibi'ne hazırlık görevleriyle ekler.")
+        track.clicked.connect(lambda: self.track.emit(r.id))
         detail = QPushButton("Ayrıntılar ve puan dökümü")
         detail.clicked.connect(lambda: self.open_detail.emit(r.id))
-        actions.addWidget(detail)
-        track = QPushButton("Takibe al")
-        track.setToolTip("Başvurularım'a hazırlık görevleriyle ekler.")
-        track.clicked.connect(lambda: self.track.emit(r.id))
         actions.addWidget(track)
+        actions.addWidget(detail)
         actions.addWidget(LinkLabel(r.primary_url, "İlanı aç ↗"))
         actions.addStretch(1)
         self.body.addLayout(actions)
@@ -131,22 +110,21 @@ class MatchCard(Card):
         return w
 
 
-class ForYouPage(QWidget):
+class ForYouPage(ScrollPage):
     open_opportunity = Signal(int)
     open_application = Signal(int)
+    navigate = Signal(str)
 
     def __init__(self, data: UIData, app_manager=None) -> None:
         super().__init__()
-        self.setObjectName("Page")
         self.data = data
         self.app_manager = app_manager
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(28, 22, 28, 8)
-        outer.setSpacing(10)
-        outer.addWidget(page_header(
-            "Sana özel",
-            "Profiline, becerilerine ve projelerine göre puanlanmış fırsatlar. Puanlar ilan metninden "
-            "çıkarılan bilgilere dayanır; başvurmadan önce şartları resmî ilandan doğrula."))
+        self.body.addWidget(page_header(
+            "Sana Özel Fırsatlar",
+            "Becerilerin ve proje portföyünle eşleştirilen fırsatlar. Puanlar ilan metninden çıkarılan "
+            "bilgilere dayanır; başvurmadan önce şartları resmî ilandan doğrula."))
+        self.profile_card = Card()
+        self.body.addWidget(self.profile_card)
         bar = QHBoxLayout()
         self.category = QComboBox()
         for label, cats in CATEGORY_FILTERS:
@@ -160,24 +138,49 @@ class ForYouPage(QWidget):
         self.include_inactive = QCheckBox("Kapanan ve şartları uymayanları da göster")
         self.count = QLabel()
         self.count.setObjectName("Muted")
-        for w in (self.category, self.min_score):
+        for w in (self.category, self.min_score, self.include_inactive):
             bar.addWidget(w)
-        bar.addWidget(self.include_inactive)
         bar.addStretch(1)
         bar.addWidget(self.count)
-        outer.addLayout(bar)
+        self.body.addLayout(bar)
         self.category.currentIndexChanged.connect(self.refresh)
         self.min_score.valueChanged.connect(self.refresh)
         self.include_inactive.toggled.connect(self.refresh)
-
-        self.content = QWidget()
-        self.content.setObjectName("Page")
-        self.list = QVBoxLayout(self.content)
-        self.list.setContentsMargins(0, 4, 8, 14)
+        self.list = QVBoxLayout()
         self.list.setSpacing(12)
-        outer.addWidget(scroll_page(self.content), 1)
+        self.body.addLayout(self.list)
+        self.body.addStretch(1)
+
+    def _render_profile(self) -> None:
+        clear_layout(self.profile_card.body)
+        p = self.data.profile() or {}
+        interests = " • ".join(p.get("interests", [])[:6]) or "İlgi alanı eklenmemiş"
+        skills = ", ".join(n for n, _ in p.get("skills", [])[:10]) or "Beceri eklenmemiş"
+        a = TextLabel(interests)
+        a.setObjectName("CardTitle")
+        a.setWordWrap(True)
+        b = TextLabel(skills)
+        b.setObjectName("Muted")
+        b.setWordWrap(True)
+        self.profile_card.body.addWidget(a)
+        self.profile_card.body.addWidget(b)
+        pct, missing = profile_completeness(p)
+        bar = QProgressBar()
+        bar.setTextVisible(False)
+        bar.setValue(pct)
+        pct_label = QLabel(f"Profil tamamlanma %{pct}")
+        pct_label.setObjectName("Muted")
+        bar.setToolTip("Eksik: " + ", ".join(missing[:12]) if missing else "Profil tam")
+        row = QHBoxLayout()
+        row.addWidget(pct_label)
+        row.addWidget(bar, 1)
+        edit = QPushButton("Profili güçlendir")
+        edit.clicked.connect(lambda: self.navigate.emit("profile"))
+        row.addWidget(edit)
+        self.profile_card.body.addLayout(row)
 
     def refresh(self) -> None:
+        self._render_profile()
         clear_layout(self.list)
         rows = self.data.for_you(include_inactive=self.include_inactive.isChecked(),
                                  category=self.category.currentData(), min_score=self.min_score.value(), limit=40)
@@ -186,7 +189,7 @@ class ForYouPage(QWidget):
             card = Card()
             card.body.addWidget(EmptyState(
                 "Bu filtrelerle eşleşen fırsat yok",
-                "Puan eşiğini düşürmeyi deneyin. Hiç fırsat yoksa önce Kaynak yönetimi ekranından tarama yapın."))
+                "Puan eşiğini düşürmeyi deneyin. Hiç fırsat yoksa Ayarlar → Veri kaynakları'ndan tarama yapın."))
             self.list.addWidget(card)
         today = self.data.today()
         for r in rows:
@@ -194,7 +197,6 @@ class ForYouPage(QWidget):
             card.open_detail.connect(self.open_opportunity.emit)
             card.track.connect(self._track)
             self.list.addWidget(card)
-        self.list.addStretch(1)
 
     def _track(self, opportunity_id: int) -> None:
         if self.app_manager is None:

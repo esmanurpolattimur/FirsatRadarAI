@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
@@ -41,34 +41,105 @@ class Card(QFrame):
             self.body.addWidget(lbl)
 
 
-class StatCard(Card):
-    def __init__(self, label: str, value: str, accent: str = t.PURPLE, hint: str | None = None) -> None:
+class MetricCard(Card):
+    """Tasarımdaki metrik kartı: gri başlık, büyük değer, gri not."""
+
+    def __init__(self, title: str, value: str, note: str = "") -> None:
         super().__init__()
-        self.setStyleSheet(f"QFrame#Card {{ border-top: 3px solid {accent}; }}")
-        self.value = QLabel(value)
-        self.value.setObjectName("StatValue")
-        lbl = QLabel(label)
-        lbl.setObjectName("StatLabel")
         self.body.setSpacing(2)
-        self.body.addWidget(self.value)
-        self.body.addWidget(lbl)
-        if hint:
-            h = QLabel(hint)
-            h.setObjectName("Muted")
-            h.setWordWrap(True)
-            h.setStyleSheet("font-size: 8.5pt;")
-            self.body.addWidget(h)
-        self.body.addStretch(1)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.title = QLabel(title)
+        self.title.setObjectName("Muted")
+        self.value = QLabel(value)
+        self.value.setObjectName("Metric")
+        self.note = QLabel(note)
+        self.note.setObjectName("Muted")
+        self.note.setWordWrap(True)
+        for w in (self.title, self.value, self.note):
+            self.body.addWidget(w)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+
+def score_colors(score: float | None, blocked: bool = False) -> tuple[str, str]:
+    """Uyum etiketinin (yazı, arka plan) renkleri."""
+    if blocked:
+        return t.RED, t.RED_SOFT
+    if score is None:
+        return t.TEXT_MUTED, t.SURFACE_2
+    if score >= 75:
+        return t.GREEN, t.GREEN_SOFT
+    if score >= 55:
+        return t.PRIMARY_TEXT, t.PRIMARY_SOFT
+    return t.TEXT_MUTED, t.SURFACE_2
+
+
+class ScorePill(QLabel):
+    """Tasarımdaki “%93 uyum” etiketi. Zorunlu şart engeli varsa kırmızı ve ⚠ ile gösterilir."""
+
+    def __init__(self, score: float | None, blocked: bool = False, suffix: str = "uyum") -> None:
+        text = "—" if score is None else f"%{score:.0f} {suffix}"
+        super().__init__(("⚠ " if blocked else "") + text)
+        fg, bg = score_colors(score, blocked)
+        self.setStyleSheet(f"QLabel {{ color: {fg}; background: {bg}; padding: 7px 10px; border-radius: 8px;"
+                           f" font-weight: 700; }}")
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        if blocked:
+            self.setToolTip("Zorunlu bir başvuru şartı karşılanmıyor olabilir; ayrıntılara bakın.")
+
+
+class OppRow(QFrame):
+    """Tasarımdaki fırsat satırı: ✦ simge kutusu, başlık, gri bilgi satırı, uyum etiketi."""
+
+    clicked = Signal()
+
+    def __init__(self, title: str, meta: str, score: float | None = None, blocked: bool = False,
+                 icon: str = "✦", badges: list[QWidget] | None = None, extra: QWidget | None = None,
+                 pill: QWidget | None = None) -> None:
+        super().__init__()
+        self.setObjectName("Row")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(12, 10, 12, 10)
+        h.setSpacing(12)
+        ic = QLabel(icon)
+        ic.setFixedSize(38, 38)
+        ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        ic.setStyleSheet(f"QLabel {{ color: {t.PRIMARY}; font-size: 15pt; background: {t.ICON_BG};"
+                         f" border-radius: 9px; }}")
+        h.addWidget(ic, alignment=Qt.AlignmentFlag.AlignTop)
+        info = QVBoxLayout()
+        info.setSpacing(3)
+        ttl = TextLabel(title)
+        ttl.setObjectName("CardTitle")
+        ttl.setWordWrap(True)
+        info.addWidget(ttl)
+        sub = TextLabel(meta)
+        sub.setObjectName("Muted")
+        sub.setWordWrap(True)
+        info.addWidget(sub)
+        if badges:
+            row = QHBoxLayout()
+            row.setSpacing(6)
+            for bdg in badges:
+                row.addWidget(bdg)
+            row.addStretch(1)
+            info.addLayout(row)
+        if extra is not None:
+            info.addWidget(extra)
+        h.addLayout(info, 1)
+        h.addWidget(pill if pill is not None else ScorePill(score, blocked), alignment=Qt.AlignmentFlag.AlignVCenter)
+
+    def mouseReleaseEvent(self, e) -> None:  # noqa: N802
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mouseReleaseEvent(e)
 
 
 class Badge(QLabel):
     def __init__(self, text: str, color: str) -> None:
         super().__init__(text)
         self.setObjectName("Badge")
-        c = QColor(color)
-        self.setStyleSheet(
-            f"QLabel#Badge {{ color: {color}; background: rgba({c.red()},{c.green()},{c.blue()},0.15); }}")
+        self.setStyleSheet(f"QLabel#Badge {{ color: {color}; background: {t.soft(color)}; }}")
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
 
@@ -77,7 +148,7 @@ class EmptyState(QWidget):
         super().__init__()
         lay = QVBoxLayout(self)
         lay.setContentsMargins(8, 18, 8, 18)
-        lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.setSpacing(4)
         t1 = QLabel(title)
         t1.setAlignment(Qt.AlignmentFlag.AlignCenter)
         t1.setStyleSheet("font-weight: 600;")
@@ -105,7 +176,7 @@ class LinkLabel(QLabel):
         import html as _html
 
         label = _html.escape(text or short_url(url))
-        super().__init__(f'<a style="color:{t.BLUE}; text-decoration:none" href="{_html.escape(url, quote=True)}">'
+        super().__init__(f'<a style="color:{t.PRIMARY_TEXT}; text-decoration:none" href="{_html.escape(url, quote=True)}">'
                          f'{label}</a>')
         self.setWordWrap(True)
         self.setTextFormat(Qt.TextFormat.RichText)
@@ -136,6 +207,28 @@ class ClickableRow(QFrame):
         if e.button() == Qt.MouseButton.LeftButton:
             self.clicked.emit()
         super().mouseReleaseEvent(e)
+
+
+class ScrollPage(QWidget):
+    """Kaydırılabilir sayfa iskeleti: `self.body` dikey yerleşim, kenar boşlukları tasarıma göre."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("Page")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.content = QWidget()
+        self.content.setObjectName("Page")
+        self.body = QVBoxLayout(self.content)
+        self.body.setContentsMargins(0, 0, 6, 12)
+        self.body.setSpacing(14)
+        self.area = scroll_page(self.content)
+        outer.addWidget(self.area)
+
+    def scroll_to(self, widget: QWidget) -> None:
+        self.area.ensureWidgetVisible(widget, 0, 0)
+        bar = self.area.verticalScrollBar()
+        bar.setValue(min(bar.maximum(), widget.mapTo(self.content, widget.rect().topLeft()).y()))
 
 
 def page_header(title: str, subtitle: str | None = None) -> QWidget:

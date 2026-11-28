@@ -23,9 +23,16 @@ def qapp():
 
 def test_all_pages_render_empty(qapp, db):
     win = MainWindow(UIData(db))
-    assert win.nav.count() == 14  # plandaki 14 ekran
+    assert win.nav.count() == 9  # tasarımdaki 8 ekran + Hazırlık Merkezi
     for i in range(win.nav.count()):
         win.nav.setCurrentRow(i)
+    # Tema değiştirme arayüzü yeniden kurar; bütün ekranlar koyu temada da açılmalı.
+    win.navigate_to("settings")
+    win.set_theme("dark")
+    assert win.nav.currentRow() == 8
+    for i in range(win.nav.count()):
+        win.nav.setCurrentRow(i)
+    win.set_theme("light")
     win.close()
 
 
@@ -41,14 +48,19 @@ def test_dashboard_and_lists_with_demo(qapp, db):
     win = MainWindow(data)
     win.navigate_to("discover")
     page = win.pages["discover"]
-    assert page.model.rowCount() == 4
-    assert page.proxy.rowCount() == 4
-    page.search.setText("staj")
-    assert page.proxy.rowCount() == 1
-    win.navigate_to("internships")
-    assert win.pages["internships"].model.rowCount() == 1
+    assert len(page.rows) == 4 and len(page.filtered()) == 4
+    page.set_query("staj")
+    assert len(page.filtered()) == 1
+    page.set_query("")
+    page.category.setCurrentIndex(page.category.findText("Staj ve kariyer"))
+    assert len(page.filtered()) == 1
+    win.search.setText("hackathon")
+    win._search()
+    assert len(page.filtered()) == 0  # staj filtresi hâlâ açık
+    page.category.setCurrentIndex(0)
+    assert len(page.filtered()) >= 1
 
-    hack = next(r for r in page.model.rows if "Hackathon" in r.title)
+    hack = next(r for r in page.rows if "Hackathon" in r.title)
     row = data.opportunity_detail(hack.id)
     assert row.source_urls and row.dates
     OpportunityDetailDialog(row, "Europe/Istanbul", win).close()
@@ -68,7 +80,7 @@ def test_closed_hidden_by_default(qapp, db):
     win = MainWindow(UIData(db))
     win.navigate_to("discover")
     page = win.pages["discover"]
-    assert page.model.rowCount() == 4 and page.proxy.rowCount() == 3
+    assert len(page.rows) == 4 and len(page.filtered()) == 3
     win.close()
 
 
@@ -76,8 +88,9 @@ def test_profile_tab_edit_and_validation(qapp, db):
     from app.portfolio.profile_manager import ProfileManager
 
     win = MainWindow(UIData(db))
-    win.navigate_to("portfolio")
-    page = win.pages["portfolio"]
+    win.navigate_to("profile")
+    page = win.pages["settings"]
+    assert win.stack.currentWidget() is page
     tab = page.profile_tab
     assert tab.f["university"].text() == "Konya Teknik Üniversitesi"
     tab.f["grade"].setValue(4)
@@ -93,46 +106,47 @@ def test_profile_tab_edit_and_validation(qapp, db):
     win.close()
 
 
-def test_projects_tab_create_edit_delete(qapp, db, monkeypatch):
+def test_portfolio_project_cards_create_edit_delete(qapp, db, monkeypatch):
     from PySide6.QtWidgets import QMessageBox
 
     from app.portfolio.project_manager import ProjectManager
+    from app.ui.pages.portfolio import ProjectCard
 
     monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
     win = MainWindow(UIData(db))
     win.navigate_to("portfolio")
     page = win.pages["portfolio"]
-    page.tabs.setCurrentWidget(page.projects_tab)
-    tab = page.projects_tab
-    assert tab.list.count() == 7 and tab.editor.project_id is not None
+    cards = lambda: [page.list.itemAt(i).widget() for i in range(page.list.count())]  # noqa: E731
+    assert len(page.projects) == 7 and all(isinstance(c, ProjectCard) for c in cards())
 
-    tab.new_project()
-    ed = tab.editor
+    dlg = page.dialog(None)
+    ed = dlg.editor
     ed.f["name"].setText("Yeni Proje")
     ed.f["technologies"].setText("Python, PyTorch")
     ed.f["github_url"].setText("github.com/x/y")
     assert ed.is_dirty()
-    tab.save()
-    assert tab.list.count() == 8 and not ed.is_dirty()
-    saved = ProjectManager(db).get(ed.project_id)
+    dlg.save()
+    assert dlg.saved_id and not ed.is_dirty()
+    saved = ProjectManager(db).get(dlg.saved_id)
     assert saved.technologies == ["Python", "PyTorch"] and saved.github_url == "https://github.com/x/y"
-    assert tab.list.currentItem().text().startswith("Yeni Proje")
+    page.refresh()
+    assert len(page.projects) == 8
 
-    ed.f["demo_url"].setText("geçersiz adres")
-    tab.save()
-    assert "Geçerli bir web adresi" in tab.status.text()
-
-    tab.delete_project()
-    assert tab.list.count() == 7
+    dlg = page.dialog(saved)
+    dlg.editor.f["demo_url"].setText("geçersiz adres")
+    dlg.save()
+    assert "Geçerli bir web adresi" in dlg.status.text() and dlg.saved_id is None
+    dlg.delete_project()
+    assert dlg.deleted
+    page.refresh()
+    assert len(page.projects) == 7
     win.close()
 
 
 def test_skills_tab_add_interest(qapp, db):
     win = MainWindow(UIData(db))
-    win.navigate_to("portfolio")
-    page = win.pages["portfolio"]
-    page.tabs.setCurrentWidget(page.skills_tab)
-    tab = page.skills_tab
+    win.navigate_to("settings")
+    tab = win.pages["settings"].skills_tab
     assert tab.table.rowCount() == 17 and tab.interest_list.count() == 16
     tab.interest_name.setText("Uzay teknolojileri")
     tab.add_interest()
@@ -164,7 +178,8 @@ def test_sources_page_scan_button_runs_in_background(qapp, db):
     sm = SourceManager(db, client=object(), collectors={"tubitak": Stub}, today=lambda: _date(2026, 11, 28))
     win = MainWindow(UIData(db), sm)
     win.navigate_to("sources")
-    page = win.pages["sources"]
+    assert win.stack.currentWidget() is win.pages["settings"]
+    page = win.pages["settings"].sources
     page._scan_all()
     page._thread.wait(10000)
     for _ in range(5):
@@ -209,12 +224,15 @@ def test_notifications_page_and_settings(qapp, db):
     win = MainWindow(UIData(db), notifications=nm)
     win.navigate_to("notifications")
     page = win.pages["notifications"]
-    assert page.table.rowCount() == 1 and "Gönderildi" in page.table.item(0, 4).text()
+    assert len(page.rows) == 1 and page.rows[0]["state"][0] == "Gönderildi"
+    from app.ui.main_window import NAV_ITEMS
+
     idx = list(win.pages).index("notifications")
-    assert win.nav.item(idx).text() == "Bildirimler (1)"
+    base = dict(NAV_ITEMS)["notifications"]
+    assert win.nav.item(idx).text() == base + "  (1)" and win.bell_btn.text() == "♧ 1"
     page._mark_all()
     win._on_notifications_changed()
-    assert win.nav.item(idx).text() == "Bildirimler"
+    assert win.nav.item(idx).text() == base and page.rows[0]["read"]
 
     win.navigate_to("settings")
     sp = win.pages["settings"]

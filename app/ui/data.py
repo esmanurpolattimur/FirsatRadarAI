@@ -82,6 +82,7 @@ class OpportunityRow:
     dates: list[DateRow] = field(default_factory=list)
     has_blockers: bool = False
     match: MatchInfo | None = None
+    participation_mode: object = None
 
 
 @dataclass
@@ -131,6 +132,7 @@ class DashboardData:
     last_scan_at: datetime | None
     demo_count: int
     top_matches: list[OpportunityRow] = field(default_factory=list)
+    upcoming_deadlines_all: list[OpportunityRow] = field(default_factory=list)
 
 
 class UIData:
@@ -163,12 +165,14 @@ class UIData:
             source_count=len(o.sources), first_seen_at=o.first_seen_at, last_checked_at=o.last_checked_at,
             is_demo=o.is_demo, match_score=best_match, has_blockers=bool(general and general.hard_blockers),
         )
-        if detail:
-            from app.ui import labels as L
+        from app.ui import labels as L
 
-            row.description = o.description
-            row.city, row.country = o.city, o.country
-            row.participation = L.PARTICIPATION[o.participation_mode]
+        # Keşfet filtreleri (alan, konum) ve arama için hafif alanlar her satırda doldurulur.
+        row.description = o.description
+        row.city, row.country = o.city, o.country
+        row.participation = L.PARTICIPATION[o.participation_mode]
+        row.participation_mode = o.participation_mode
+        if detail:
             row.support = L.SUPPORT[o.support_type]
             if o.support_amount:
                 row.support += f" — {o.support_amount:,.0f} {o.support_currency or ''}".rstrip()
@@ -264,7 +268,16 @@ class UIData:
                 demo_count=sum(1 for r in rows if r.is_demo),
             )
         data.top_matches = self.for_you(limit=5)
+        data.upcoming_deadlines_all = upcoming
         return data
+
+    def count_new_since(self, day: date) -> int:
+        """Yerel `day` gününün başından beri ilk kez görülen (demo olmayan) ilan sayısı."""
+        tz = ZoneInfo(self.timezone())
+        since = datetime.combine(day, datetime.min.time(), tz).astimezone(timezone.utc)
+        with self.db.session() as s:
+            return s.scalar(select(func.count()).select_from(Opportunity).where(
+                Opportunity.first_seen_at >= since, Opportunity.is_demo.is_(False))) or 0
 
     # ------------------------------------------------------------------ #
     @staticmethod
@@ -297,6 +310,7 @@ class UIData:
             if u is None:
                 return None
             return {
+                "full_name": u.full_name,
                 "university": u.university, "faculty": u.faculty, "department": u.department,
                 "grade": u.grade, "city": u.city, "country": u.country, "career_goals": u.career_goals,
                 "skills": [(sk.name, L.SKILL_LEVEL[sk.level]) for sk in u.skills],

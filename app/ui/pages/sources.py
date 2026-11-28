@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from PySide6.QtWidgets import QHBoxLayout, QInputDialog, QLabel, QLineEdit, QPushButton
+from PySide6.QtWidgets import QHBoxLayout, QInputDialog, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from app.collectors.source_manager import ScanSummary, SourceManager
 from app.database.models import ScanStatus
@@ -8,19 +8,21 @@ from app.ui import labels as L
 from app.ui import theme as t
 from app.ui.components.widgets import Notice
 from app.ui.data import UIData
-from app.ui.pages.base import Page
 from app.ui.pages.tables import fill_table, make_table
 from app.ui.workers import TaskThread
 
 HEADERS = ["Kaynak", "Amaç", "Erişim", "Güven", "Durum", "Entegrasyon", "Sıklık", "Son başarılı tarama", "Son hata"]
 
 
-class SourcesPage(Page):
-    title = "Kaynak yönetimi"
-    subtitle = "Fırsatların toplandığı internet kaynakları, tarama sıklıkları ve sağlık durumları."
+class SourcesPage(QWidget):
+    """Kaynak yönetimi paneli; Ayarlar → “Veri kaynakları” kartının içinde gösterilir."""
 
     def __init__(self, data: UIData, source_manager: SourceManager | None = None) -> None:
-        super().__init__(data)
+        super().__init__()
+        self.data = data
+        self.root = QVBoxLayout(self)
+        self.root.setContentsMargins(0, 0, 0, 0)
+        self.root.setSpacing(10)
         self.sm = source_manager
         self.rows = []
         self._thread: TaskThread | None = None
@@ -50,6 +52,7 @@ class SourcesPage(Page):
             b.setEnabled(self.sm is not None)
 
         self.table = make_table(HEADERS, stretch_col=1)
+        self.table.setMinimumHeight(330)
         self.root.addWidget(self.table, 1)
 
     def refresh(self) -> None:
@@ -95,7 +98,7 @@ class SourcesPage(Page):
             return
         src = self.rows[sel[0].row()]
         if src.key == "tubitak_archive":
-            self.status.setText("Arşiv taraması Hazırlık merkezi ekranındaki “Geçmişi güncelle” ile yapılır.")
+            self.status.setText("Arşiv taraması Hazırlık Merkezi ekranındaki “Geçmişi güncelle” ile yapılır.")
             return
         if not src.integration_verified:
             self.status.setText(f"{src.name} için adaptör henüz yok; bu kaynak taranamaz.")

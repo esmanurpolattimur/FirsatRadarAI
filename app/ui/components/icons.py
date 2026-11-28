@@ -46,21 +46,24 @@ def app_icon() -> QIcon:
     return icon
 
 
-def write_arrow_icons(target_dir: Path) -> tuple[str, str]:
-    """Açılır kutu ve sayı kutusu okları için küçük PNG'ler üretir (stil sayfası dosya yolu ister)."""
+def write_ui_icons(target_dir: Path) -> dict[str, str]:
+    """Stil sayfasının dosya yolu istediği küçük simgeler (oklar, tik) — geçerli temanın renginde."""
     target_dir.mkdir(parents=True, exist_ok=True)
-    paths = []
-    for name, pts in (("arrow_up.png", [(2, 11), (8, 5), (14, 11)]),
-                      ("arrow_down.png", [(2, 5), (8, 11), (14, 5)])):
+    specs = {
+        "up": (t.TEXT_MUTED, [(2, 11), (8, 5), (14, 11)]),
+        "down": (t.TEXT_MUTED, [(2, 5), (8, 11), (14, 5)]),
+        "check": (t.ON_PRIMARY, [(3, 8), (7, 12), (13, 4)]),
+    }
+    paths = {}
+    for name, (color, pts) in specs.items():
         pm = QPixmap(16, 16)
         pm.fill(Qt.GlobalColor.transparent)
         p = QPainter(pm)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(QPen(QColor(t.TEXT_MUTED), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
-                      Qt.PenJoinStyle.RoundJoin))
+        p.setPen(QPen(QColor(color), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         p.drawPolyline(QPolygonF([QPointF(x, y) for x, y in pts]))
         p.end()
-        path = target_dir / name
+        path = target_dir / f"{name}_{t.CURRENT}.png"
         pm.save(str(path))
-        paths.append(path.as_posix())
-    return paths[0], paths[1]
+        paths[name] = path.as_posix()
+    return paths

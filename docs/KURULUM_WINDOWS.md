@@ -10,7 +10,7 @@
    - Windows SmartScreen “Windows bilgisayarınızı korudu” uyarısı gösterebilir: uygulama dijital
      olarak imzalı olmadığı için normaldir. **Ek bilgi → Yine de çalıştır**.
 4. İlk açılışta:
-   - **Kaynak yönetimi → Tüm kaynakları tara** (2–3 dakika)
+   - **Ayarlar → Veri kaynakları → Tüm kaynakları tara** (2–3 dakika)
    - **Hazırlık merkezi → Geçmişi güncelle** (ilk seferde birkaç dakika)
    - **Bildirimler → Deneme bildirimi gönder** (Windows bildiriminin göründüğünü kontrol edin)
 5. İsterseniz **Ayarlar → Windows açılışında başlat**'ı açın: uygulama pencere açmadan sistem
@@ -64,4 +64,4 @@ EXE'yi kendiniz derlemek için:
 |---|---|
 | Bildirim görünmüyor | Windows Ayarları → Sistem → Bildirimler: bildirimler ve “Rahatsız etmeyin” kapalı olmalı. Uygulamada sessiz saatleri kontrol edin. |
 | “FırsatRadar AI zaten çalışıyor” | Uygulama tepside açık; saatin yanındaki simgeye tıklayın. |
-| Tarama hatası | Kaynak yönetimi ekranında “Son hata” sütununa bakın; log: `%APPDATA%\FirsatRadarAI\logs\firsatradar.log`. |
+| Tarama hatası | Ayarlar → Veri kaynakları tablosunda “Son hata” sütununa bakın; log: `%APPDATA%\FirsatRadarAI\logs\firsatradar.log`. |
