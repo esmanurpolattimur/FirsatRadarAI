@@ -22,6 +22,20 @@ CATEGORY = {
     OpportunityCategory.OTHER: "Diğer",
 }
 
+def category_color(category: OpportunityCategory) -> str:
+    """Kategorinin pastel blok rengi: Yarışma sarı, Staj lila, destekler yeşil, Burs pembe…"""
+    return {
+        OpportunityCategory.COMPETITION: t.BUTTER,
+        OpportunityCategory.EVENT: t.BUTTER,
+        OpportunityCategory.INTERNSHIP: t.LAV,
+        OpportunityCategory.RESEARCH_GRANT: t.SAGE,
+        OpportunityCategory.ENTREPRENEURSHIP: t.PEACH,
+        OpportunityCategory.SCHOLARSHIP: t.PINK,
+        OpportunityCategory.EDUCATION: t.MINT,
+        OpportunityCategory.RESEARCH: t.MINT,
+    }.get(category, t.STONE)
+
+
 def refresh_colors() -> None:
     """Durum/doğrulama renklerini geçerli temadan yeniden kurar (tema değişince çağrılır)."""
     global STATUS, VERIFICATION

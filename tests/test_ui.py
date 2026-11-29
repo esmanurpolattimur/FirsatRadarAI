@@ -229,7 +229,7 @@ def test_notifications_page_and_settings(qapp, db):
 
     idx = list(win.pages).index("notifications")
     base = dict(NAV_ITEMS)["notifications"]
-    assert win.nav.item(idx).text() == base + "  (1)" and win.bell_btn.text() == "♧ 1"
+    assert win.nav.item(idx).text() == base + "  (1)" and win.bell_btn.text().strip() == "1"
     page._mark_all()
     win._on_notifications_changed()
     assert win.nav.item(idx).text() == base and page.rows[0]["read"]

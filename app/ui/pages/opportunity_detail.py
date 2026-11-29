@@ -7,7 +7,9 @@ from PySide6.QtWidgets import (
 
 from app.ui import labels as L
 from app.ui import theme as t
-from app.ui.components.widgets import TextLabel, esc, Badge, Card, LinkLabel, Notice, scroll_page, short_url
+from app.ui.components.widgets import (
+    Card, LinkLabel, Notice, PastelBlock, ScoreBars, StarBadge, TextLabel, esc, scroll_page, short_url,
+)
 from app.ui.data import OpportunityRow
 
 
@@ -17,7 +19,7 @@ class OpportunityDetailDialog(QDialog):
         super().__init__(parent)
         self.row, self.app_manager, self.on_open_application = row, app_manager, on_open_application
         self.setWindowTitle(row.title)
-        self.resize(760, 640)
+        self.resize(820, 720)
         outer = QVBoxLayout(self)
         content = QWidget()
         content.setObjectName("Page")
@@ -25,18 +27,7 @@ class OpportunityDetailDialog(QDialog):
         lay.setContentsMargins(20, 18, 20, 18)
         lay.setSpacing(12)
 
-        title = TextLabel(row.title)
-        title.setObjectName("PageTitle")
-        title.setWordWrap(True)
-        lay.addWidget(title)
-        badges = QHBoxLayout()
-        st, sc = L.STATUS[row.status]
-        vt, vc = L.VERIFICATION[row.verification]
-        badges.addWidget(Badge(L.CATEGORY[row.category], t.PURPLE))
-        badges.addWidget(Badge(st, sc))
-        badges.addWidget(Badge(vt, vc))
-        badges.addStretch(1)
-        lay.addLayout(badges)
+        lay.addWidget(self._header(row))
         if row.is_demo:
             lay.addWidget(Notice("Bu bir DEMO kayıttır; gerçek bir ilan değildir."))
 
@@ -102,7 +93,7 @@ class OpportunityDetailDialog(QDialog):
             links.body.addWidget(LinkLabel(url, f"{'Resmî kaynak' if official else 'Kaynak'}: {short_url(url)} ↗"))
         lay.addWidget(links)
 
-        lay.insertWidget(2, self._match_card(row))
+        lay.insertWidget(1 + (1 if row.is_demo else 0), self._match_card(row))
         lay.addStretch(1)
 
         outer.addWidget(scroll_page(content), 1)
@@ -130,35 +121,81 @@ class OpportunityDetailDialog(QDialog):
 
 
     @staticmethod
-    def _match_card(row: OpportunityRow) -> Card:
+    def _header(row: OpportunityRow) -> QWidget:
+        """Pembe başlık bloğu: etiketler, büyük başlık, son tarih ve kalan gün çıkartmaları."""
+        from datetime import date
+
+        block = PastelBlock(t.PINK, radius=28, margins=24)
+        tags = QHBoxLayout()
+        tags.setSpacing(6)
+        for text in (L.CATEGORY[row.category], L.STATUS[row.status][0], L.VERIFICATION[row.verification][0]):
+            tg = TextLabel(text)
+            tg.setStyleSheet(f"QLabel {{ background: rgba(255,255,255,180); color: {t.ON_PASTEL};"
+                             f" border-radius: 10px; padding: 4px 11px; font-size: 8.5pt; font-weight: 700; }}")
+            tags.addWidget(tg)
+        tags.addStretch(1)
+        block.body.addLayout(tags)
+        title = TextLabel(row.title)
+        title.setWordWrap(True)
+        title.setStyleSheet("font-size: 24pt; font-weight: 500;")
+        block.body.addWidget(title)
+        if row.organization:
+            org = TextLabel(row.organization)
+            org.setObjectName("Muted")
+            block.body.addWidget(org)
+        facts = QHBoxLayout()
+        facts.setSpacing(28)
+        if row.deadline:
+            n = (row.deadline - date.today()).days
+            facts.addLayout(_fact(StarBadge(str(row.deadline.day), "#EC6FB4", 48, text_color="#FFFFFF"),
+                                  "Son başvuru", L.fmt_date(row.deadline)
+                                  + ("" if row.deadline_official else " · doğrulanmadı")))
+            left = "Süresi doldu" if n < 0 else ("Son gün bugün" if n == 0 else f"{n} gün kaldı")
+            facts.addLayout(_fact(StarBadge("!" if n <= 1 else str(n), t.BUTTER, 48), "Kalan süre", left))
+        else:
+            facts.addLayout(_fact(StarBadge("?", t.BUTTER, 48), "Son başvuru", "Tarih bilinmiyor"))
+        if row.match_score is not None:
+            facts.addLayout(_fact(StarBadge(f"{row.match_score:.0f}", "#FFFFFF", 48), "Uyum puanı", "100 üzerinden"))
+        facts.addStretch(1)
+        block.body.addLayout(facts)
+        return block
+
+    @staticmethod
+    def _match_card(row: OpportunityRow) -> QWidget:
         from app.ai.scorer import CRITERIA_LABELS, DEFAULT_WEIGHTS
 
         m = row.match
-        card = Card("Uygunluk")
+        card = PastelBlock(t.LAV, radius=28, margins=22)
+        head = QHBoxLayout()
+        ttl = QLabel("Puan dökümü")
+        ttl.setObjectName("SectionTitle")
+        head.addWidget(ttl)
+        head.addStretch(1)
+        card.body.addLayout(head)
         if m is None:
             card.body.addWidget(QLabel("Bu fırsat henüz puanlanmadı."))
             return card
-        head = QLabel(f"<span style='font-size:20pt; font-weight:700'>{m.score:.0f}</span>"
-                      f"<span style='color:{t.TEXT_MUTED}'> / 100</span>")
-        head.setTextFormat(Qt.TextFormat.RichText)
-        card.body.addWidget(head)
+        total = QLabel(f"Toplam {m.score:.0f} / 100")
+        total.setStyleSheet("font-weight: 700;")
+        head.addWidget(total)
         for b in m.blockers:
             card.body.addWidget(Notice("Engel: " + b))
-        grid = QFormLayout()
-        grid.setHorizontalSpacing(18)
-        for key, value in m.breakdown.items():
-            k = QLabel(CRITERIA_LABELS.get(key, key))
-            k.setObjectName("Muted")
-            grid.addRow(k, QLabel(f"{value:g} / {DEFAULT_WEIGHTS.get(key, 0)}"))
-        card.body.addLayout(grid)
-        for title, items, color in (("Neden uygun?", m.reasons, t.GREEN), ("Eksikler", m.gaps, t.AMBER)):
-            if items:
+        items = [(CRITERIA_LABELS.get(k, k).split(" ")[0], float(v), float(DEFAULT_WEIGHTS.get(k, 0)))
+                 for k, v in m.breakdown.items()]
+        bars = ScoreBars(items)
+        bars.setToolTip("\n".join(f"{CRITERIA_LABELS.get(k, k)}: {v:g} / {DEFAULT_WEIGHTS.get(k, 0)}"
+                                  for k, v in m.breakdown.items()))
+        card.body.addWidget(bars)
+        for title, items_, strong in (("Neden uygun?", m.reasons, True), ("Eksikler", m.gaps, False)):
+            if items_:
                 h = QLabel(title)
-                h.setStyleSheet(f"color:{color}; font-weight:600; margin-top:6px;")
+                h.setStyleSheet("font-weight: 700; margin-top: 4px;")
                 card.body.addWidget(h)
-                for it in items:
-                    lbl = TextLabel("• " + it)
+                for it in items_:
+                    lbl = TextLabel(("✓  " if strong else "") + it)
                     lbl.setWordWrap(True)
+                    lbl.setStyleSheet(f"QLabel {{ background: rgba(255,255,255,{170 if strong else 90});"
+                                      f" border-radius: 14px; padding: 6px 12px; color: {t.ON_PASTEL}; }}")
                     card.body.addWidget(lbl)
         if m.related_projects:
             card.body.addWidget(QLabel("<b>İlgili projeler:</b> " + esc(", ".join(m.related_projects))))
@@ -168,10 +205,10 @@ class OpportunityDetailDialog(QDialog):
             card.body.addWidget(rec)
         if m.requirements:
             h = QLabel("İlan metninden çıkarılan şartlar")
-            h.setStyleSheet("font-weight:600; margin-top:6px;")
+            h.setStyleSheet("font-weight:700; margin-top:6px;")
             card.body.addWidget(h)
             for _type, value, evidence in m.requirements:
-                lbl = QLabel(f"• {esc(value)}" + (f" — <span style='color:{t.TEXT_MUTED}'>“{esc(evidence)}”</span>"
+                lbl = QLabel(f"• {esc(value)}" + (f" — <span style='color:rgba(21,21,21,160)'>“{esc(evidence)}”</span>"
                                             if evidence else ""))
                 lbl.setTextFormat(Qt.TextFormat.RichText)
                 lbl.setWordWrap(True)
@@ -182,7 +219,6 @@ class OpportunityDetailDialog(QDialog):
         note.setWordWrap(True)
         card.body.addWidget(note)
         return card
-
 
     def _track(self) -> None:
         app_id = self.app_manager.find_for_opportunity(self.row.id) or self.app_manager.track(self.row.id)
@@ -197,3 +233,19 @@ class OpportunityDetailDialog(QDialog):
         path = write_ics(self.row.id, self.row.title, deadline, self.row.official_url or self.row.primary_url)
         open_url(path.resolve().as_uri())
         self.action_msg.setText(f"Takvim dosyası açıldı: {path.name}")
+
+
+def _fact(sticker: QWidget, title: str, value: str) -> QHBoxLayout:
+    lay = QHBoxLayout()
+    lay.setSpacing(10)
+    lay.addWidget(sticker)
+    box = QVBoxLayout()
+    box.setSpacing(0)
+    a = QLabel(title)
+    a.setStyleSheet("font-weight: 700; font-size: 11pt;")
+    b = TextLabel(value)
+    b.setStyleSheet("font-size: 9.5pt;")
+    box.addWidget(a)
+    box.addWidget(b)
+    lay.addLayout(box)
+    return lay

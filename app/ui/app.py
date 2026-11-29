@@ -28,11 +28,30 @@ def create_qt_app(argv: list[str] | None = None) -> QApplication:
     return app
 
 
+_fonts_loaded = False
+
+
+def load_fonts() -> None:
+    """assets/fonts altındaki yazı tiplerini (Urbanist, OFL lisanslı) uygulamaya bir kez yükler.
+    Dosyalar yoksa Qt, stil sayfasındaki yedek yazı tiplerine (Segoe UI…) düşer."""
+    global _fonts_loaded
+    if _fonts_loaded:
+        return
+    from PySide6.QtGui import QFontDatabase
+
+    for path in sorted((config.ASSETS_DIR / "fonts").glob("*.ttf")):
+        QFontDatabase.addApplicationFont(str(path))
+    _fonts_loaded = True
+
+
 def apply_app_style(app: QApplication) -> None:
     """Geçerli temanın stil sayfasını uygular (tema değişince yeniden çağrılır)."""
     from PySide6.QtGui import QFont
 
-    app.setFont(QFont("Segoe UI", 10))
+    load_fonts()
+    font = QFont(theme.FONT_NAME, 10)
+    font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
+    app.setFont(font)
     app.setStyleSheet(theme.build_stylesheet(write_ui_icons(config.CACHE_DIR / "ui")))
 
 

@@ -43,6 +43,7 @@ python -m pytest                 # testler
 ```
 
 Veri klasörü `FIRSATRADAR_DATA_DIR` ortam değişkeniyle değiştirilebilir.
+Arayüz yazı tipi Urbanist'tir (`assets/fonts`, SIL Open Font License 1.1, bkz. `assets/fonts/OFL.txt`).
 API anahtarları kaynak koduna veya ayarlar tablosuna yazılmaz; ortam
 değişkenlerinden okunur.
 

@@ -1,5 +1,5 @@
-"""Ana pencere (kullanıcının tasarımı: firsat_radar_ui.py): beyaz kenar çubuğu, ikonlu menü,
-profil kartı; üstte arama çubuğu, tema ve bildirim düğmeleri; sağda sayfa yığını.
+"""Ana pencere (pastel tasarım): solda yüzen siyah hap menü (ikonlu), altta sarı profil kartı;
+üstte hap arama çubuğu, tema ve bildirim düğmeleri; sağda sayfa yığını.
 Sistem tepsisi, bildirime tıklayınca fırsat açma ve arka plan yenilemesi burada yönetilir."""
 
 from __future__ import annotations
@@ -15,25 +15,49 @@ import config
 from app.core.logger import get_logger
 from app.database.repository import SettingsRepository
 from app.ui import theme as t
-from app.ui.components.icons import app_icon
+from app.ui.components.icons import app_icon, nav_icon
 from app.ui.components.widgets import TextLabel
 from app.ui.data import UIData
 from app.ui.workers import EventBridge
 
 log = get_logger("ui")
 
-# (anahtar, menü yazısı) — tasarımdaki sıra; "Hazırlık Merkezi" tahminler için eklendi.
+# (anahtar, menü yazısı) — simgeler kodla çizilir (components/icons.nav_icon).
 NAV_ITEMS = [
-    ("dashboard", "⌂   Ana Panel"),
-    ("discover", "⌕   Fırsat Keşfet"),
-    ("for_you", "✧   Sana Özel"),
-    ("preparation", "◔   Hazırlık Merkezi"),
-    ("calendar", "▦   Takvim"),
-    ("applications", "☑   Başvuru Takibi"),
-    ("portfolio", "▣   Proje Portföyü"),
-    ("notifications", "♧   Bildirimler"),
-    ("settings", "⚙   Ayarlar"),
+    ("dashboard", "Ana Panel"),
+    ("discover", "Fırsat Keşfet"),
+    ("for_you", "Sana Özel"),
+    ("preparation", "Hazırlık Merkezi"),
+    ("calendar", "Takvim"),
+    ("applications", "Başvuru Takibi"),
+    ("portfolio", "Proje Portföyü"),
+    ("notifications", "Bildirimler"),
+    ("settings", "Ayarlar"),
 ]
+
+
+def _brand_pixmap():
+    """Menüdeki marka noktası: sarı daire üstüne siyah radar."""
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
+
+    pm = QPixmap(76, 76)
+    pm.setDevicePixelRatio(2.0)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(t.BUTTER))
+    p.drawEllipse(QPointF(19, 19), 19, 19)
+    p.setPen(QPen(QColor(t.INK), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawEllipse(QPointF(19, 19), 10, 10)
+    p.drawEllipse(QPointF(19, 19), 4.5, 4.5)
+    p.drawLine(QPointF(19, 19), QPointF(26, 13.5))
+    p.setBrush(QColor(t.INK))
+    p.drawEllipse(QPointF(24, 23), 1.8, 1.8)
+    p.end()
+    return pm
 
 
 class NavBar(QObject):
@@ -48,9 +72,12 @@ class NavBar(QObject):
         self.group.setExclusive(True)
         self._row = -1
 
-    def add(self, text: str) -> QPushButton:
+    def add(self, text: str, key: str | None = None) -> QPushButton:
         b = QPushButton(text)
         b.setObjectName("Nav")
+        if key:
+            b.setIcon(nav_icon(key, t.NAV_TEXT, t.NAV_ACTIVE_TEXT))
+            b.setIconSize(QSize(20, 20))
         b.setCheckable(True)
         b.setCursor(Qt.CursorShape.PointingHandCursor)
         idx = len(self.buttons)
@@ -80,16 +107,16 @@ class ProfileCard(QFrame):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setObjectName("Card")
+        self.setObjectName("RailCard")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("Profili düzenle")
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setContentsMargins(16, 12, 16, 12)
         lay.setSpacing(2)
         self.name = TextLabel("")
         self.name.setObjectName("CardTitle")
         self.dept = TextLabel("")
-        self.dept.setObjectName("Muted")
+        self.dept.setStyleSheet("font-size: 9pt;")
         self.dept.setWordWrap(True)
         lay.addWidget(self.name)
         lay.addWidget(self.dept)
@@ -144,20 +171,32 @@ class MainWindow(QMainWindow):
 
         side = QFrame()
         side.setObjectName("Sidebar")
-        side.setFixedWidth(240)
+        side.setFixedWidth(232)
         sl = QVBoxLayout(side)
-        sl.setContentsMargins(16, 22, 16, 18)
-        sl.setSpacing(4)
-        brand = QLabel(f"◈ {config.APP_NAME}")
+        sl.setContentsMargins(14, 20, 14, 16)
+        sl.setSpacing(3)
+        brand_row = QHBoxLayout()
+        brand_row.setSpacing(10)
+        brand_row.setContentsMargins(4, 0, 0, 0)
+        dot = QLabel()
+        dot.setObjectName("BrandDot")
+        dot.setFixedSize(38, 38)
+        dot.setPixmap(_brand_pixmap())
+        dot.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        brand_box = QVBoxLayout()
+        brand_box.setSpacing(0)
+        brand = QLabel("FırsatRadar")
         brand.setObjectName("Brand")
-        tagline = QLabel("Fırsatları keşfet, geleceğini inşa et")
+        tagline = QLabel("Keşfet, hazırlan, başvur")
         tagline.setObjectName("BrandSub")
-        tagline.setWordWrap(True)
-        sl.addWidget(brand)
-        sl.addWidget(tagline)
-        sl.addSpacing(20)
-        for _key, label in NAV_ITEMS:
-            sl.addWidget(self.nav.add(label))
+        brand_box.addWidget(brand)
+        brand_box.addWidget(tagline)
+        brand_row.addWidget(dot)
+        brand_row.addLayout(brand_box, 1)
+        sl.addLayout(brand_row)
+        sl.addSpacing(22)
+        for key, label in NAV_ITEMS:
+            sl.addWidget(self.nav.add(label, key))
         sl.addStretch(1)
         self.profile_card = ProfileCard()
         self.profile_card.clicked.connect(lambda: self.navigate_to("settings", section="profile"))
@@ -165,16 +204,19 @@ class MainWindow(QMainWindow):
         ver = QLabel(f"Sürüm {config.APP_VERSION}")
         ver.setObjectName("BrandSub")
         ver.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        sl.addSpacing(4)
         sl.addWidget(ver)
 
         main = QWidget()
         main.setObjectName("Main")
         ml = QVBoxLayout(main)
-        ml.setContentsMargins(26, 20, 26, 14)
+        ml.setContentsMargins(22, 4, 10, 0)
         ml.setSpacing(16)
         head = QHBoxLayout()
+        head.setSpacing(10)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Fırsat ara... (hackathon, staj, yapay zekâ)")
+        self.search.setObjectName("Search")
+        self.search.setPlaceholderText("Fırsat, kurum veya konu ara… (hackathon, staj, yapay zekâ)")
         self.search.setClearButtonEnabled(True)
         self.search.returnPressed.connect(self._search)
         head.addWidget(self.search, 1)
@@ -182,7 +224,9 @@ class MainWindow(QMainWindow):
         self.theme_btn.setObjectName("IconButton")
         self.theme_btn.setToolTip("Koyu temaya geç" if t.CURRENT == "light" else "Açık temaya geç")
         self.theme_btn.clicked.connect(lambda: self.set_theme("dark" if t.CURRENT == "light" else "light"))
-        self.bell_btn = QPushButton("♧")
+        self.bell_btn = QPushButton()
+        self.bell_btn.setIcon(nav_icon("notifications", t.TEXT, t.TEXT))
+        self.bell_btn.setIconSize(QSize(20, 20))
         self.bell_btn.setObjectName("IconButton")
         self.bell_btn.setToolTip("Bildirimler")
         self.bell_btn.clicked.connect(lambda: self.navigate_to("notifications"))
@@ -192,8 +236,9 @@ class MainWindow(QMainWindow):
         ml.addWidget(self.stack, 1)
 
         central = QWidget()
+        central.setObjectName("Central")
         cl = QHBoxLayout(central)
-        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setContentsMargins(16, 16, 12, 12)
         cl.setSpacing(0)
         cl.addWidget(side)
         cl.addWidget(main, 1)
@@ -290,7 +335,7 @@ class MainWindow(QMainWindow):
         idx = [k for k, _ in NAV_ITEMS].index("notifications")
         base = dict(NAV_ITEMS)["notifications"]
         self.nav.item(idx).setText(f"{base}  ({count})" if count else base)
-        self.bell_btn.setText(f"♧ {count}" if count else "♧")
+        self.bell_btn.setText(f" {count}" if count else "")
         if self.stack.currentWidget() is self.pages["notifications"]:
             self.pages["notifications"].refresh()
 

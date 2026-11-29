@@ -1,4 +1,5 @@
-"""Ana Panel (tasarım: firsat_radar_ui.py → dashboard). Bütün sayılar gerçek veriden gelir."""
+"""Ana Panel (pastel tasarım): sarı özet bloğu, pembe “kapanmak üzere” bloğu, küçük renkli bloklar.
+Bütün sayılar gerçek veriden gelir."""
 
 from __future__ import annotations
 
@@ -12,7 +13,8 @@ from PySide6.QtWidgets import (
 from app.ui import labels as L
 from app.ui import theme as t
 from app.ui.components.widgets import (
-    Card, EmptyState, MetricCard, Notice, OppRow, ScrollPage, TextLabel, clear_layout, page_header,
+    Card, EmptyState, Notice, OppRow, PastelBlock, PillRow, ScoreRing, ScrollPage, StarBadge, TextLabel,
+    clear_layout, esc, page_header,
 )
 from app.ui.data import OpportunityRow, UIData
 
@@ -59,29 +61,8 @@ class DashboardPage(ScrollPage):
         today = d.today
         profile = self.data.profile() or {}
         first = (profile.get("full_name") or "").split(" ")[0]
-        self.body.addWidget(page_header(f"Hoş geldin{', ' + first if first else ''} 👋",
+        self.body.addWidget(page_header(f"Merhaba{', ' + esc(first) if first else ''}! <i>Bugün neler var?</i>",
                                         "Profiline ve ilgi alanlarına göre yeni fırsatları senin için derledik."))
-
-        # --- afiş
-        banner = QFrame()
-        banner.setStyleSheet(f"QFrame {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {t.GRAD_A},"
-                             f"stop:1 {t.GRAD_B}); border-radius: 15px; }} QLabel {{ background: transparent; }}")
-        bh = QHBoxLayout(banner)
-        bh.setContentsMargins(22, 16, 18, 16)
-        tx = QVBoxLayout()
-        a = QLabel("Gelecek seninle başlıyor")
-        a.setStyleSheet("color: white; font-size: 14pt; font-weight: 750;")
-        z = QLabel("Sana uygun fırsatları keşfet, başvurularını tek yerden yönet.")
-        z.setStyleSheet("color: #E8EDFF;")
-        tx.addWidget(a)
-        tx.addWidget(z)
-        bh.addLayout(tx, 1)
-        go = QPushButton("Fırsatları keşfet →")
-        go.setStyleSheet("QPushButton { background: rgba(255,255,255,0.18); color: white; }"
-                         "QPushButton:hover { background: rgba(255,255,255,0.30); color: white; }")
-        go.clicked.connect(lambda: self.navigate.emit("discover"))
-        bh.addWidget(go)
-        self.body.addWidget(banner)
 
         # --- uyarılar
         if d.demo_count:
@@ -90,34 +71,34 @@ class DashboardPage(ScrollPage):
             self.body.addWidget(Notice("Henüz ilan yok. Ayarlar → Veri kaynakları → “Tüm kaynakları tara” ile "
                                        "gerçek ilanları toplayın."))
 
-        # --- metrikler
         projects = profile.get("projects", [])
         ready = sum(1 for p in projects if p.get("description") and p.get("technologies"))
-        apps = ApplicationManager(self.data.db, today=lambda: today).list(ACTIVE)
+        manager = ApplicationManager(self.data.db, today=lambda: today)
+        apps = manager.list(ACTIVE)
         new_week = self.data.count_new_since(today - timedelta(days=7))
         upcoming14 = sum(1 for r in d.upcoming_deadlines_all if (r.deadline - today).days <= 14)
+        closing3 = sum(1 for r in d.upcoming_deadlines_all if (r.deadline - today).days <= 3)
+        tasks = manager.upcoming_tasks(14)
+
         grid = QGridLayout()
-        grid.setSpacing(14)
-        for i, card in enumerate([
-            MetricCard("Yeni fırsatlar", str(new_week), "Son 7 günde"),
-            MetricCard("Yaklaşan tarihler", str(upcoming14), "Önümüzdeki 14 gün"),
-            MetricCard("Aktif başvurular", str(len(apps)), "Takip edilen süreç"),
-            MetricCard("Portföy projeleri", str(len(projects)),
-                       "Eşleştirmeye hazır" if ready == len(projects) and projects
-                       else f"{len(projects) - ready} projenin bilgisi eksik"),
-        ]):
-            grid.addWidget(card, 0, i)
+        grid.setSpacing(16)
+        grid.addWidget(self._hero(d, new_week, upcoming14, len(apps), projects, ready, closing3), 0, 0, 2, 1)
+        grid.addWidget(self._closing(d, today), 0, 1)
+        grid.addLayout(self._minis(d, tasks, today), 1, 1)
+        grid.setColumnStretch(0, 5)
+        grid.setColumnStretch(1, 6)
         self.body.addLayout(grid)
 
         # --- öne çıkan fırsatlar + tahminler
         bottom = QHBoxLayout()
-        bottom.setSpacing(14)
+        bottom.setSpacing(16)
         left = Card("Öne çıkan fırsatlar")
         if not d.top_matches:
             left.body.addWidget(EmptyState("Henüz öneri yok",
                                            "Kaynak taraması yapıldığında fırsatlar profiline göre puanlanır."))
         for r in d.top_matches:
-            row = OppRow(r.title, opp_meta(r, today), r.match_score, r.has_blockers)
+            row = OppRow(r.title, opp_meta(r, today), r.match_score, r.has_blockers, icon=_cat_icon(r.category),
+                         color=L.category_color(r.category))
             row.clicked.connect(lambda oid=r.id: self.open_opportunity.emit(oid))
             left.body.addWidget(row)
         more = QPushButton("Bütün kişisel eşleşmeler →")
@@ -150,18 +131,139 @@ class DashboardPage(ScrollPage):
         self.body.addLayout(bottom)
 
         # --- yapılacaklar (varsa)
-        tasks = ApplicationManager(self.data.db, today=lambda: today).upcoming_tasks(14)
         if tasks:
-            card = Card("Yapılacaklar (14 gün)")
+            card = PastelBlock(t.MINT, "Yapılacaklar (14 gün)")
             for task, app in tasks[:6]:
                 late = task.due_date < today
                 when = "Gecikti" if late else ("Bugün" if task.due_date == today else L.fmt_date(task.due_date))
-                row = OppRow(task.title, app.opportunity_title, icon="☑",
-                             pill=_pill(when, t.RED if late else t.PRIMARY_TEXT, t.RED_SOFT if late else t.PRIMARY_SOFT))
+                row = PillRow(task.title, app.opportunity_title, when, icon="✓",
+                              icon_color=t.CORAL if late else None, solid=late)
                 row.clicked.connect(lambda aid=app.id: self.open_application.emit(aid))
                 card.body.addWidget(row)
             self.body.addWidget(card)
         self.body.addStretch(1)
+
+    # ------------------------------------------------------------------ #
+    def _hero(self, d, new_week: int, upcoming14: int, active_apps: int, projects: list, ready: int,
+              closing3: int) -> QWidget:
+        """Sarı ana blok: büyük başlık, hap kısayollar, sayılar; köşede yıldız çıkartma."""
+        block = HeroBlock(t.BUTTER)
+        when = L.fmt_date(d.today)
+        if d.last_scan_at is not None:
+            when += f" · son tarama {L.fmt_datetime(d.last_scan_at, self.data.timezone())}"
+        eyebrow = QLabel(when.upper())
+        eyebrow.setObjectName("Muted")
+        eyebrow.setStyleSheet("font-size: 8.5pt; font-weight: 700; letter-spacing: 1px;")
+        block.body.addWidget(eyebrow)
+        big = QLabel(f"Bu hafta <i>{new_week} yeni</i><br>fırsat buldum")
+        big.setTextFormat(Qt.TextFormat.RichText)
+        big.setStyleSheet("font-size: 30pt; font-weight: 500;")
+        block.body.addWidget(big)
+        pills = QHBoxLayout()
+        pills.setSpacing(8)
+        for text, key, name in (("Sana özel", "for_you", None), ("Takvim", "calendar", None),
+                                ("Fırsat keşfet →", "discover", "Ghost")):
+            b = QPushButton(text)
+            if name:
+                b.setObjectName(name)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _=False, k=key: self.navigate.emit(k))
+            pills.addWidget(b)
+        pills.addStretch(1)
+        block.body.addLayout(pills)
+        block.body.addSpacing(6)
+        stats = QHBoxLayout()
+        stats.setSpacing(26)
+        for value, label in ((upcoming14, "tarih 14 gün içinde"), (active_apps, "aktif başvuru"),
+                             (len(projects), "portföy projesi")):
+            stats.addWidget(_stat(str(value), label))
+        stats.addStretch(1)
+        block.body.addLayout(stats)
+        block.body.addStretch(1)
+        health = QFrame()
+        health.setObjectName("Inner")
+        health.setStyleSheet("QFrame#Inner { background: #FFFFFF; border-radius: 22px; }")
+        hl = QVBoxLayout(health)
+        hl.setContentsMargins(16, 12, 16, 12)
+        hl.setSpacing(4)
+        top = QHBoxLayout()
+        ht = QLabel("Kaynak sağlığı")
+        ht.setStyleSheet("font-weight: 700;")
+        top.addWidget(ht)
+        top.addStretch(1)
+        hs = QLabel(f"{d.sources_total} kaynak")
+        hs.setObjectName("Muted")
+        top.addWidget(hs)
+        hl.addLayout(top)
+        hrow = QHBoxLayout()
+        hrow.setSpacing(24)
+        for value, label in ((d.sources_active, "aktif"), (d.sources_verified, "doğrulanmış"),
+                             (len(d.sources_unhealthy), "hata veren")):
+            hrow.addWidget(_stat(str(value), label, size=18))
+        hrow.addStretch(1)
+        hl.addLayout(hrow)
+        health.setCursor(Qt.CursorShape.PointingHandCursor)
+        health.mouseReleaseEvent = lambda _e: self.navigate.emit("sources")
+        block.body.addWidget(health)
+        if projects and ready < len(projects):
+            block.set_sticker(f"{len(projects) - ready} proje\nbilgisi\neksik", t.PINK)
+        if closing3:
+            block.set_sticker(f"{closing3} başvuru\n3 gün içinde\nkapanıyor", t.PINK)
+        return block
+
+    def _closing(self, d, today) -> QWidget:
+        """Pembe blok: son başvurusu yaklaşanlar, hap satırlar halinde."""
+        block = PastelBlock(t.PINK)
+        head = QHBoxLayout()
+        title = QLabel("Kapanmak üzere")
+        title.setObjectName("SectionTitle")
+        head.addWidget(title)
+        head.addStretch(1)
+        cal = QPushButton("Takvim")
+        cal.clicked.connect(lambda: self.navigate.emit("calendar"))
+        head.addWidget(cal)
+        block.body.addLayout(head)
+        rows = d.upcoming_deadlines[:4]
+        if not rows:
+            e = QLabel("Önümüzdeki günlerde kapanan başvuru yok.")
+            e.setObjectName("Muted")
+            block.body.addWidget(e)
+        for i, r in enumerate(rows):
+            n = (r.deadline - today).days
+            right = "bugün" if n == 0 else f"{n} gün"
+            row = PillRow(r.title, " · ".join(x for x in (r.organization, r.subcategory or L.CATEGORY[r.category]) if x),
+                          right, icon="!" if n <= 1 else str(n), solid=i == 0,
+                          icon_color=L.category_color(r.category))
+            row.clicked.connect(lambda oid=r.id: self.open_opportunity.emit(oid))
+            block.body.addWidget(row)
+        block.body.addStretch(1)
+        return block
+
+    def _minis(self, d, tasks, today) -> QHBoxLayout:
+        """Üç küçük blok: en iyi eşleşme (halka puan), sıradaki görev, son eklenen ilan."""
+        lay = QHBoxLayout()
+        lay.setSpacing(16)
+        best = d.top_matches[0] if d.top_matches else None
+        b1 = _mini(t.LAV, "En iyi eşleşme", best.title if best else "Henüz puanlanan fırsat yok",
+                   "Aç →" if best else "Sana özel →")
+        if best is not None and best.match_score is not None:
+            b1.body.insertWidget(2, ScoreRing(best.match_score, size=64), alignment=Qt.AlignmentFlag.AlignRight)
+        b1.go.clicked.connect(lambda: self.open_opportunity.emit(best.id) if best else self.navigate.emit("for_you"))
+        lay.addWidget(b1, 1)
+        if tasks:
+            task, app = tasks[0]
+            b2 = _mini(t.MINT, "Sıradaki görev", f"{task.title} · {app.opportunity_title}", "Başla →")
+            b2.go.clicked.connect(lambda: self.open_application.emit(app.id))
+        else:
+            b2 = _mini(t.MINT, "Hazırlık", "Takibe aldığın fırsatların görevleri burada görünür.", "Başvurular →")
+            b2.go.clicked.connect(lambda: self.navigate.emit("applications"))
+        lay.addWidget(b2, 1)
+        recent = d.recent[0] if d.recent else None
+        b3 = _mini(t.PEACH, "Son eklenen", recent.title if recent else "Henüz ilan eklenmedi",
+                   "İncele →" if recent else "Keşfet →")
+        b3.go.clicked.connect(lambda: self.open_opportunity.emit(recent.id) if recent else self.navigate.emit("discover"))
+        lay.addWidget(b3, 1)
+        return lay
 
     @staticmethod
     def _prediction(p, acc: dict) -> QWidget:
@@ -193,6 +295,73 @@ class DashboardPage(ScrollPage):
 
 def _pill(text: str, fg: str, bg: str) -> QLabel:
     lbl = QLabel(text)
-    lbl.setStyleSheet(f"QLabel {{ color: {fg}; background: {bg}; padding: 7px 10px; border-radius: 8px;"
+    lbl.setStyleSheet(f"QLabel {{ color: {fg}; background: {bg}; padding: 7px 12px; border-radius: 14px;"
                       f" font-weight: 700; }}")
     return lbl
+
+
+_CAT_ICONS = {"competition": "✦", "event": "✦", "internship": "◆", "entrepreneurship": "▲",
+              "research_grant": "●", "scholarship": "★", "education": "■", "research": "■"}
+
+
+def _cat_icon(category) -> str:
+    return _CAT_ICONS.get(getattr(category, "value", category), "•")
+
+
+def _stat(value: str, label: str, size: int = 24) -> QWidget:
+    w = QWidget()
+    lay = QVBoxLayout(w)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(0)
+    v = QLabel(value)
+    v.setStyleSheet(f"font-size: {size}pt; font-weight: 500;")
+    n = QLabel(label)
+    n.setObjectName("Muted")
+    n.setStyleSheet("font-size: 9pt;")
+    lay.addWidget(v)
+    lay.addWidget(n)
+    return w
+
+
+def _mini(color: str, title: str, text: str, go: str) -> PastelBlock:
+    block = PastelBlock(color, radius=24, margins=16)
+    block.setMinimumHeight(170)
+    h = QLabel(title)
+    h.setStyleSheet("font-weight: 700; font-size: 11.5pt;")
+    block.body.addWidget(h)
+    body = TextLabel(text)
+    body.setObjectName("Muted")
+    body.setWordWrap(True)
+    block.body.addWidget(body)
+    block.body.addStretch(1)
+    block.go = QPushButton(go)
+    block.go.setObjectName("Link")
+    block.go.setCursor(Qt.CursorShape.PointingHandCursor)
+    block.body.addWidget(block.go, alignment=Qt.AlignmentFlag.AlignLeft)
+    return block
+
+
+class HeroBlock(PastelBlock):
+    """Sarı ana blok; sağ üst köşesinde eğik yıldız çıkartma taşıyabilir."""
+
+    def __init__(self, color: str) -> None:
+        super().__init__(color, radius=30, margins=24)
+        self.sticker: StarBadge | None = None
+
+    def set_sticker(self, text: str, color: str) -> None:
+        if self.sticker is not None:
+            self.sticker.setParent(None)
+            self.sticker.deleteLater()
+        self.sticker = StarBadge(text, color, size=124, rotation=-14, font_pt=9.5, parent=self)
+        self.sticker.setToolTip(text.replace("\n", " "))
+        self._place()
+        self.sticker.show()
+
+    def _place(self) -> None:
+        if self.sticker is not None:
+            self.sticker.move(self.width() - self.sticker.width() - 18, 18)
+            self.sticker.raise_()
+
+    def resizeEvent(self, e) -> None:  # noqa: N802
+        super().resizeEvent(e)
+        self._place()

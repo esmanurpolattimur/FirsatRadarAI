@@ -67,3 +67,80 @@ def write_ui_icons(target_dir: Path) -> dict[str, str]:
         pm.save(str(path))
         paths[name] = path.as_posix()
     return paths
+
+
+def _nav_glyph(p: QPainter, key: str) -> None:
+    """20×20 koordinatta ince çizgili menü simgeleri."""
+    from PySide6.QtGui import QPainterPath
+
+    if key == "dashboard":      # ev
+        p.drawPolyline(QPolygonF([QPointF(3, 9.5), QPointF(10, 3.5), QPointF(17, 9.5)]))
+        p.drawRoundedRect(QRectF(5, 8.5, 10, 8.5), 2, 2)
+    elif key == "discover":     # büyüteç
+        p.drawEllipse(QPointF(9, 9), 5.5, 5.5)
+        p.drawLine(QPointF(13.2, 13.2), QPointF(17, 17))
+    elif key == "for_you":      # yıldız
+        pts = []
+        for i in range(10):
+            import math
+            r = 7.5 if i % 2 == 0 else 3.4
+            a = -math.pi / 2 + i * math.pi / 5
+            pts.append(QPointF(10 + r * math.cos(a), 10.5 + r * math.sin(a)))
+        p.drawPolygon(QPolygonF(pts))
+    elif key == "preparation":  # saat
+        p.drawEllipse(QPointF(10, 10), 7, 7)
+        p.drawPolyline(QPolygonF([QPointF(10, 6), QPointF(10, 10), QPointF(13, 12)]))
+    elif key == "calendar":
+        p.drawRoundedRect(QRectF(3, 4.5, 14, 12.5), 3, 3)
+        p.drawLine(QPointF(3, 8.5), QPointF(17, 8.5))
+        p.drawLine(QPointF(7, 2.5), QPointF(7, 6))
+        p.drawLine(QPointF(13, 2.5), QPointF(13, 6))
+    elif key == "applications":  # onay kutusu
+        p.drawRoundedRect(QRectF(3, 3, 14, 14), 4, 4)
+        p.drawPolyline(QPolygonF([QPointF(6.5, 10), QPointF(9, 12.5), QPointF(13.5, 7.5)]))
+    elif key == "portfolio":    # klasör
+        path = QPainterPath()
+        path.moveTo(3, 15.5)
+        path.lineTo(3, 5)
+        path.lineTo(8, 5)
+        path.lineTo(9.5, 7)
+        path.lineTo(17, 7)
+        path.lineTo(17, 15.5)
+        path.closeSubpath()
+        p.drawPath(path)
+    elif key == "notifications":  # zil
+        path = QPainterPath()
+        path.moveTo(4.5, 14)
+        path.lineTo(5.5, 12.5)
+        path.lineTo(5.5, 9)
+        path.cubicTo(5.5, 3.5, 14.5, 3.5, 14.5, 9)
+        path.lineTo(14.5, 12.5)
+        path.lineTo(15.5, 14)
+        path.closeSubpath()
+        p.drawPath(path)
+        p.drawLine(QPointF(8.5, 16.5), QPointF(11.5, 16.5))
+    elif key == "settings":     # dişli: halka + dört kol
+        p.drawEllipse(QPointF(10, 10), 2.6, 2.6)
+        p.drawEllipse(QPointF(10, 10), 6, 6)
+        for a, b in (((10, 1.8), (10, 4)), ((10, 16), (10, 18.2)), ((1.8, 10), (4, 10)), ((16, 10), (18.2, 10))):
+            p.drawLine(QPointF(*a), QPointF(*b))
+    else:
+        p.drawEllipse(QPointF(10, 10), 6, 6)
+
+
+def nav_icon(key: str, color_off: str, color_on: str) -> QIcon:
+    """Menü düğmesi simgesi: seçili değilken `color_off`, seçiliyken `color_on` renginde."""
+    icon = QIcon()
+    for color, state in ((color_off, QIcon.State.Off), (color_on, QIcon.State.On)):
+        pm = QPixmap(40, 40)
+        pm.setDevicePixelRatio(2.0)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QPen(QColor(color), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        _nav_glyph(p, key)
+        p.end()
+        icon.addPixmap(pm, QIcon.Mode.Normal, state)
+        icon.addPixmap(pm, QIcon.Mode.Active, state)
+    return icon
