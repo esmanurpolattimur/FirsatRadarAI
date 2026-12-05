@@ -312,7 +312,7 @@ class UIData:
             return {
                 "full_name": u.full_name,
                 "university": u.university, "faculty": u.faculty, "department": u.department,
-                "grade": u.grade, "city": u.city, "country": u.country, "career_goals": u.career_goals,
+                "grade": u.grade, "education_level": u.education_level, "city": u.city, "country": u.country, "career_goals": u.career_goals,
                 "skills": [(sk.name, L.SKILL_LEVEL[sk.level]) for sk in u.skills],
                 "interests": [i.name for i in u.interests],
                 "projects": [{

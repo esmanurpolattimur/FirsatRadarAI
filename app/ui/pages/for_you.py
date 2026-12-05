@@ -34,7 +34,7 @@ def profile_completeness(p: dict) -> tuple[int, list[str]]:
     """Eşleştirmeyi etkileyen profil alanlarının doluluk oranı ve eksikler."""
     checks = [
         ("Ad soyad", bool(p.get("full_name"))), ("Bölüm", bool(p.get("department"))),
-        ("Sınıf", bool(p.get("grade"))), ("Şehir", bool(p.get("city"))),
+        ("Öğrenim seviyesi", bool(p.get("education_level"))), ("Şehir", bool(p.get("city"))),
         ("Kariyer hedefleri", bool(p.get("career_goals"))), ("En az 5 beceri", len(p.get("skills", [])) >= 5),
         ("En az 3 ilgi alanı", len(p.get("interests", [])) >= 3),
     ]

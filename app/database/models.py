@@ -225,6 +225,7 @@ class User(TimestampMixin, Base):
     faculty: Mapped[str | None] = mapped_column(String(200))
     department: Mapped[str | None] = mapped_column(String(200))
     grade: Mapped[int | None] = mapped_column(Integer)  # sınıf
+    education_level: Mapped[str | None] = mapped_column(String(30))  # lise / önlisans / lisans / yl / doktora
     country: Mapped[str | None] = mapped_column(String(100))
     city: Mapped[str | None] = mapped_column(String(100))
     english_level: Mapped[str | None] = mapped_column(String(50))

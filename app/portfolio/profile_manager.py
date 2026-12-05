@@ -20,6 +20,15 @@ from app.portfolio.validation import ValidationError, clean_str, clean_url, requ
 
 log = get_logger("profile")
 
+# Öğrenim seviyesi: puanlayıcı ilanın hedef kitlesini buna göre değerlendirir.
+EDUCATION_LEVELS = {
+    "highschool": "Lise",
+    "associate": "Önlisans",
+    "undergrad": "Lisans",
+    "graduate": "Yüksek lisans",
+    "phd": "Doktora",
+}
+
 SCOPE_CHOICES = {
     "national_first": "Türkiye öncelikli, uygun uluslararası fırsatlar da",
     "national_only": "Yalnızca Türkiye",
@@ -35,6 +44,7 @@ class ProfileData:
     faculty: str | None = None
     department: str | None = None
     grade: int | None = None
+    education_level: str | None = None
     country: str | None = None
     city: str | None = None
     english_level: str | None = None
@@ -162,6 +172,8 @@ class ProfileManager:
         email = clean_str(p.email, max_len=200, field="email")
         if email and ("@" not in email or "." not in email.split("@")[-1]):
             raise ValidationError("email", "Geçerli bir e-posta adresi girin.")
+        if p.education_level and p.education_level not in EDUCATION_LEVELS:
+            raise ValidationError("education_level", "Geçersiz öğrenim seviyesi.")
         if p.scope_preference not in SCOPE_CHOICES:
             raise ValidationError("scope_preference", "Geçersiz kapsam tercihi.")
         return ProfileData(
@@ -171,6 +183,7 @@ class ProfileManager:
             faculty=clean_str(p.faculty, max_len=200, field="faculty"),
             department=require_str(p.department, "department", "Bölüm", 200),
             grade=grade,
+            education_level=p.education_level or None,
             country=clean_str(p.country, max_len=100, field="country"),
             city=clean_str(p.city, max_len=100, field="city"),
             english_level=clean_str(p.english_level, max_len=50, field="english_level"),

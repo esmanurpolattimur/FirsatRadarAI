@@ -52,7 +52,22 @@ def expand_concepts(keys) -> set[str]:
     return out
 
 
-_INELIGIBLE_FOR_UNDERGRAD = {"graduate", "phd", "postdoc", "academic", "company", "teacher", "highschool", "public"}
+_ALL_AUDIENCES = {"undergrad", "graduate", "phd", "postdoc", "academic", "company", "teacher", "highschool", "public"}
+# Öğrenim seviyesi → (kendi hedef kitlesi, sorun olmayan diğer kitleler). Seviye yoksa lisans varsayılır.
+# "Üniversite öğrencileri" kalıbı undergrad'a düşer; lisansüstü öğrenciler de genellikle kapsandığı için tolere edilir.
+_LEVEL_AUDIENCE = {
+    "highschool": ("highschool", set()),
+    "associate": ("undergrad", set()),
+    "undergrad": ("undergrad", set()),
+    "graduate": ("graduate", {"undergrad"}),
+    "phd": ("phd", {"graduate", "undergrad"}),
+}
+_LEVEL_LABEL = {"highschool": "lise öğrencisi", "associate": "önlisans öğrencisi", "undergrad": "lisans öğrencisi",
+                "graduate": "yüksek lisans öğrencisi", "phd": "doktora öğrencisi"}
+_OPEN_TO = {"highschool": "Lise öğrencilerine açık.", "undergrad": "Lisans öğrencilerine açık.",
+            "graduate": "Yüksek lisans öğrencilerine açık.", "phd": "Doktora öğrencilerine açık."}
+# Geriye dönük ad: lisans öğrencisi için uygun olmayan kitleler.
+_INELIGIBLE_FOR_UNDERGRAD = _ALL_AUDIENCES - {"undergrad"}
 
 
 # --------------------------------------------------------------------------- #
@@ -80,6 +95,7 @@ class ProfileView:
     skills: list[tuple[str, SkillLevel]]
     interests: list[tuple[str, float]]
     projects: list[ProjectView]
+    education_level: str | None = None
     # türetilmiş alanlar
     department_concepts: set[str] = field(default_factory=set)
     skill_concepts: dict[str, tuple[str, float]] = field(default_factory=dict)  # kavram → (beceri adı, seviye ağırlığı)
@@ -235,12 +251,15 @@ def score_projects(p: ProfileView, opp_c: set[str], tfidf: dict[int, float]) -> 
 
 def score_academic(p: ProfileView, opp: OpportunityView, el: EligibilityAnalysis) -> tuple[CriterionResult, list[str]]:
     blockers: list[str] = []
-    title_bad = el.title_audiences & _INELIGIBLE_FOR_UNDERGRAD
-    title_ok = el.title_audiences & {"undergrad"}
-    only_bad = el.only_audiences & _INELIGIBLE_FOR_UNDERGRAD
-    if (title_bad and not title_ok) or (only_bad and not el.only_audiences & {"undergrad", "student"}):
+    level = p.education_level if p.education_level in _LEVEL_AUDIENCE else "undergrad"
+    own, tolerated = _LEVEL_AUDIENCE[level]
+    ineligible = _ALL_AUDIENCES - {own} - tolerated
+    title_bad = el.title_audiences & ineligible
+    title_ok = el.title_audiences & ({own} | tolerated)
+    only_bad = el.only_audiences & ineligible
+    if (title_bad and not title_ok) or (only_bad and not el.only_audiences & ({own, "student"} | tolerated)):
         groups = ", ".join(AUDIENCE_LABELS[g] for g in sorted(title_bad or only_bad))
-        blockers.append(f"İlan {groups} için görünüyor; lisans öğrencisi olarak başvuramayabilirsin.")
+        blockers.append(f"İlan {groups} için görünüyor; {_LEVEL_LABEL[level]} olarak başvuramayabilirsin.")
     if opp.accepts_students is False:
         blockers.append("Kaynağa göre öğrenciler başvuramıyor.")
     if el.citizenship_other:
@@ -252,12 +271,14 @@ def score_academic(p: ProfileView, opp: OpportunityView, el: EligibilityAnalysis
 
     gaps, reasons = [], []
     score = 0.5
-    others_in_text = el.text_audiences & _INELIGIBLE_FOR_UNDERGRAD
-    if el.title_audiences & {"undergrad"}:
-        score, reasons = 1.0, ["Lisans öğrencilerine açık."]
-    elif el.text_audiences & {"undergrad"} and not others_in_text:
-        score, reasons = 1.0, ["Lisans öğrencilerine açık."]
-    elif (el.title_audiences | el.text_audiences) & {"undergrad", "student"} and others_in_text:
+    others_in_text = el.text_audiences & ineligible
+    if el.title_audiences & {own}:
+        score, reasons = 1.0, [_OPEN_TO[own]]
+    elif el.text_audiences & {own} and not others_in_text:
+        score, reasons = 1.0, [_OPEN_TO[own]]
+    elif (el.title_audiences | el.text_audiences) & tolerated and not others_in_text:
+        score, reasons = 0.75, ["Üniversite öğrencilerine açık görünüyor."]
+    elif (el.title_audiences | el.text_audiences) & ({own, "student"} | tolerated) and others_in_text:
         score = 0.5
         groups = ", ".join(AUDIENCE_LABELS[g] for g in sorted(others_in_text))
         gaps.append(f"Metinde öğrencilerle birlikte {groups} da geçiyor; başvuru sahibinin kim olduğunu doğrula.")
@@ -271,7 +292,9 @@ def score_academic(p: ProfileView, opp: OpportunityView, el: EligibilityAnalysis
         score, reasons = 0.8, ["Hackathon türü etkinlikler genellikle öğrencilere açıktır."]
     else:
         gaps.append("Akademik şartlar (sınıf, bölüm) ilan metninde net değil; doğrulanmalı.")
-    if el.last_year_only and (p.grade or 0) < 4:
+    if level in ("graduate", "phd"):
+        pass  # sınıf şartları lisans ve öncesi için anlamlı
+    elif el.last_year_only and (p.grade or 0) < 4:
         score = min(score, 0.3)
         gaps.append("Son sınıf öğrencilerine yönelik görünüyor.")
     elif el.grade_min and p.grade and p.grade < el.grade_min:

@@ -58,7 +58,7 @@ def build_profile(s) -> ProfileView | None:
         department=u.department, grade=u.grade, country=u.country, city=u.city, citizenship=u.citizenship,
         scope_preference=u.scope_preference or "national_first", career_goals=u.career_goals,
         skills=[(sk.name, sk.level) for sk in u.skills], interests=[(i.name, i.weight) for i in u.interests],
-        projects=projects,
+        projects=projects, education_level=u.education_level,
     )
 
 

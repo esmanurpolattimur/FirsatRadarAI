@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.database.models import SkillLevel
-from app.portfolio.profile_manager import SCOPE_CHOICES, ProfileData, ProfileManager, SkillData
+from app.portfolio.profile_manager import EDUCATION_LEVELS, SCOPE_CHOICES, ProfileData, ProfileManager, SkillData
 from app.portfolio.project_manager import (
     COMMERCIALIZATION_CHOICES, IP_CHOICES, STAGE_CHOICES, ProjectData, ProjectManager,
 )
@@ -104,7 +104,7 @@ class ProfileTab(QWidget):
         self.f: dict[str, QWidget] = {
             "full_name": QLineEdit(), "email": QLineEdit(),
             "university": QLineEdit(), "faculty": QLineEdit(), "department": QLineEdit(),
-            "grade": QSpinBox(), "country": QLineEdit(), "city": QLineEdit(),
+            "grade": QSpinBox(), "education_level": QComboBox(), "country": QLineEdit(), "city": QLineEdit(),
             "english_level": _editable_combo(ENGLISH_LEVELS[1:], "ör. B2"),
             "citizenship": QLineEdit(),
             "scope_preference": QComboBox(),
@@ -112,6 +112,11 @@ class ProfileTab(QWidget):
         }
         self.f["grade"].setRange(0, 8)
         self.f["grade"].setSpecialValueText("Hazırlık")
+        self.f["education_level"].addItem("Seçilmedi", None)
+        for key, label in EDUCATION_LEVELS.items():
+            self.f["education_level"].addItem(label, key)
+        self.f["education_level"].setToolTip("İlanların hedef kitlesi (lise, lisans, lisansüstü…) buna göre "
+                                             "değerlendirilir.")
         for key, label in SCOPE_CHOICES.items():
             self.f["scope_preference"].addItem(label, key)
         self.f["citizenship"].setPlaceholderText("Vatandaşlık şartı olan ilanlar için")
@@ -129,6 +134,7 @@ class ProfileTab(QWidget):
         af.addRow("Üniversite", self.f["university"])
         af.addRow("Fakülte", self.f["faculty"])
         af.addRow("Bölüm *", self.f["department"])
+        af.addRow("Öğrenim seviyesi", self.f["education_level"])
         af.addRow("Sınıf", self.f["grade"])
         academic.body.addLayout(af)
 
@@ -172,7 +178,7 @@ class ProfileTab(QWidget):
             v = getattr(p, key)
             if key == "grade":
                 w.setValue(v or 0)
-            elif key == "scope_preference":
+            elif key in ("scope_preference", "education_level"):
                 w.setCurrentIndex(max(0, w.findData(v)))
             else:
                 _set_text(w, v)
@@ -180,9 +186,10 @@ class ProfileTab(QWidget):
 
     def collect(self) -> ProfileData:
         return ProfileData(
-            **{k: _text(w) for k, w in self.f.items() if k not in ("grade", "scope_preference")},
+            **{k: _text(w) for k, w in self.f.items() if k not in ("grade", "scope_preference", "education_level")},
             grade=self.f["grade"].value(),
             scope_preference=self.f["scope_preference"].currentData(),
+            education_level=self.f["education_level"].currentData(),
         )
 
     def save(self) -> None:

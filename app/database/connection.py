@@ -19,7 +19,7 @@ from app.database.models import Base, SchemaVersion
 log = get_logger("database")
 
 # Şema değiştikçe artırılır; migrations/ altındaki adımlar sırayla uygulanır.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def _sqlite_pragmas(dbapi_conn, _record) -> None:

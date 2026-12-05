@@ -2,16 +2,24 @@
 
 Yeni bir sürümde şema değişirse `MIGRATIONS` sözlüğüne
 `{yeni_sürüm: fonksiyon}` eklenir ve connection.SCHEMA_VERSION artırılır.
-Şu an yalnızca ilk sürüm (1) vardır.
+2: kullanıcıya öğrenim seviyesi (users.education_level) eklendi.
 """
 
 from __future__ import annotations
 
 from typing import Callable
 
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
-MIGRATIONS: dict[int, Callable[[Session], None]] = {}
+
+def _v2_education_level(session: Session) -> None:
+    cols = {c["name"] for c in inspect(session.connection()).get_columns("users")}
+    if "education_level" not in cols:
+        session.execute(text("ALTER TABLE users ADD COLUMN education_level VARCHAR(30)"))
+
+
+MIGRATIONS: dict[int, Callable[[Session], None]] = {2: _v2_education_level}
 
 
 def apply_migrations(session: Session, from_version: int, to_version: int) -> None:
