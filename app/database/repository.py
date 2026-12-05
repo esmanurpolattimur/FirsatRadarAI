@@ -487,6 +487,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "closing_soon_days": 7,
     "app.minimize_to_tray": True,
     "app.start_with_windows": False,  # yalnızca kullanıcı açıkça etkinleştirirse
+    "app.auto_update_check": True,  # açılışta ve günde bir yeni sürümü denetle
+    "update.skipped_version": None,  # kullanıcının "bu sürümü atla" dediği sürüm
     "app.theme": "light",  # tasarımdaki açık tema; "dark" isteğe bağlı
     "scan.default_interval_hours": 24,
     "scan.max_requests_per_minute": 20,

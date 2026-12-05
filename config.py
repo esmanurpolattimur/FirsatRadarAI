@@ -13,7 +13,9 @@ from pathlib import Path
 
 APP_NAME = "FırsatRadar AI"
 APP_ID = "FirsatRadarAI"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
+# Otomatik güncelleme bu GitHub deposunun sürüm sayfasını denetler.
+UPDATE_REPO = "esmanurpolattimur/FirsatRadarAI"
 
 DEFAULT_TIMEZONE = "Europe/Istanbul"
 

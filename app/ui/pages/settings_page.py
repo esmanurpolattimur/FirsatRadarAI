@@ -121,9 +121,20 @@ class SettingsPage(ScrollPage):
             self.autostart.setEnabled(False)
             self.autostart.setToolTip("Yalnızca Windows'ta kullanılabilir.")
         self.light_theme = QCheckBox("Açık tema (kapalıysa koyu tema)")
+        self.auto_update = QCheckBox("Yeni sürümleri otomatik denetle (açılışta ve günde bir)")
         aform.addRow("", self.tray)
         aform.addRow("", self.autostart)
         aform.addRow("", self.light_theme)
+        aform.addRow("", self.auto_update)
+        urow = QHBoxLayout()
+        self.update_btn = QPushButton("Güncellemeleri denetle")
+        self.update_btn.clicked.connect(self._check_updates)
+        self.update_status = QLabel()
+        self.update_status.setObjectName("Muted")
+        self.update_status.setWordWrap(True)
+        urow.addWidget(self.update_btn)
+        urow.addWidget(self.update_status, 1)
+        aform.addRow("", urow)
         self.info = QLabel()
         self.info.setObjectName("Muted")
         self.info.setWordWrap(True)
@@ -210,6 +221,7 @@ class SettingsPage(ScrollPage):
         enabled = autostart.is_enabled() if autostart.is_supported() else bool(st["app.start_with_windows"])
         self.autostart.setChecked(enabled)
         self.light_theme.setChecked(t.CURRENT == "light")
+        self.auto_update.setChecked(bool(st.get("app.auto_update_check", True)))
         self.info.setText(f"Sürüm {config.APP_VERSION} · Veri klasörü: {config.DATA_DIR} · Saat dilimi: {st['timezone']}")
         self.status.clear()
 
@@ -228,6 +240,7 @@ class SettingsPage(ScrollPage):
             "notifications.categories": {k: cb.isChecked() for k, cb in self.categories.items()},
             "app.minimize_to_tray": self.tray.isChecked(),
             "app.start_with_windows": self.autostart.isChecked(),
+            "app.auto_update_check": self.auto_update.isChecked(),
         }
         message, ok = "Ayarlar kaydedildi.", True
         if autostart.is_supported():
@@ -249,6 +262,18 @@ class SettingsPage(ScrollPage):
         if theme != t.CURRENT and self.window_ref is not None:
             win = self.window_ref
             QTimer.singleShot(0, lambda: win.set_theme(theme))  # arayüz yeniden kurulur
+
+    def _check_updates(self) -> None:
+        if self.window_ref is None:
+            return
+        self.update_btn.setEnabled(False)
+        self.update_status.setText("Denetleniyor…")
+
+        def done(message: str) -> None:
+            self.update_btn.setEnabled(True)
+            self.update_status.setText(message)
+
+        self.window_ref.check_for_updates(manual=True, done=done)
 
     def _backup(self) -> None:
         try:

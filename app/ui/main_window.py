@@ -380,6 +380,63 @@ class MainWindow(QMainWindow):
         self._update_profile_card()
         return dlg.choice
 
+    # ------------------------------------------------------------------ #
+    # Otomatik güncelleme
+    # ------------------------------------------------------------------ #
+    def start_update_checks(self) -> None:
+        """Açılıştan kısa süre sonra ve uygulama açık kaldıkça günde bir yeni sürümü denetler."""
+        self._update_timer = QTimer(self)
+        self._update_timer.setInterval(24 * 3600 * 1000)
+        self._update_timer.timeout.connect(lambda: self.check_for_updates(manual=False))
+        self._update_timer.start()
+        QTimer.singleShot(8000, lambda: self.check_for_updates(manual=False))
+
+    def check_for_updates(self, manual: bool = False, done=None) -> None:
+        """Arka planda denetler. Otomatik denetimde kapalı ayarı, atlanan sürümü ve hataları sessizce
+        geçer; elle denetimde sonucu `done(mesaj)` ile bildirir."""
+        from app.core import updater
+        from app.ui.workers import TaskThread
+
+        with self.data.db.session() as s:
+            repo = SettingsRepository(s)
+            enabled, skipped = repo.get("app.auto_update_check"), repo.get("update.skipped_version")
+        if not manual and not enabled:
+            return
+        if getattr(self, "_update_task", None) is not None and self._update_task.isRunning():
+            return
+
+        def finished(info) -> None:
+            if info is None:
+                if done:
+                    done(f"En güncel sürümü kullanıyorsun ({config.APP_VERSION}).")
+                return
+            if not manual and skipped == info.version:
+                return
+            if done:
+                done(f"Yeni sürüm bulundu: {info.version}.")
+            self.show_update(info)
+
+        def failed(message: str) -> None:
+            log.info("Güncelleme denetimi başarısız: %s", message)
+            if done:
+                done(message)
+
+        self._update_task = TaskThread(updater.check_for_update, self)
+        self._update_task.succeeded.connect(finished)
+        self._update_task.failed.connect(failed)
+        self._update_task.start()
+
+    def show_update(self, info) -> str:
+        from app.ui.pages.update_dialog import UpdateDialog
+
+        def skip(version: str) -> None:
+            with self.data.db.session() as s:
+                SettingsRepository(s).set("update.skipped_version", version)
+
+        dlg = UpdateDialog(info, self, on_skip=skip, quit_app=self.quit_app)
+        dlg.exec()
+        return dlg.choice
+
     def show_opportunity(self, opportunity_id: int) -> None:
         from app.ui.pages.opportunity_detail import OpportunityDetailDialog
 

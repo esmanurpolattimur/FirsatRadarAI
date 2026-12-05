@@ -128,6 +128,7 @@ def run_gui(ctx: AppContext, minimized: bool = False) -> int:
         from PySide6.QtCore import QTimer
 
         QTimer.singleShot(0, window.check_first_run)  # boş ya da örnek profil: karşılama penceresi
+    window.start_update_checks()  # yeni sürüm varsa sorar (ayarlardan kapatılabilir)
     if window.tray is None:
         app.setQuitOnLastWindowClosed(True)
     scheduler.start()

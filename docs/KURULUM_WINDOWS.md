@@ -19,6 +19,19 @@
 Verileriniz `%APPDATA%\FirsatRadarAI` klasöründedir (veritabanı, yedekler, loglar). Uygulama
 klasörünü silmek verileri silmez.
 
+### Güncellemeler
+
+Sürüm 1.2.0'dan itibaren uygulama, açılışta ve açık kaldıkça günde bir **Releases** sayfasında yeni
+sürüm olup olmadığına bakar. Yeni sürüm varsa sürüm notlarıyla birlikte sorar; **Şimdi güncelle**
+denirse paket indirilir, SHA-256 özetiyle doğrulanır, uygulama kapanıp yeni sürümle yeniden açılır.
+Profil, ilanlar ve başvurular (`%APPDATA%` altında) korunur.
+
+- **Ayarlar → Uygulama tercihleri → Güncellemeleri denetle** ile elle denetlenebilir; otomatik denetim
+  aynı yerden kapatılabilir. “Bu sürümü atla” denen sürüm bir daha otomatik sorulmaz.
+- Uygulama klasörü yazılamıyorsa (ör. `C:\Program Files`) otomatik kurulum yapılamaz; klasörü kendi
+  kullanıcı klasörünüze taşıyın ya da yeni sürümü elle indirin.
+- 1.1.0 ve öncesinde güncelleme özelliği yok: bu sürümler bir kez elle güncellenmelidir.
+
 ### Kurulumu sınamak
 
 Komut İstemi'nde uygulama klasöründe:
@@ -57,6 +70,14 @@ EXE'yi kendiniz derlemek için:
 ```
 
 Çıktı `dist\FirsatRadarAI\` klasörüdür.
+
+## Yeni sürüm yayınlamak (geliştiriciler için)
+
+1. `config.py` içindeki `APP_VERSION`'ı yükseltin (ör. `1.3.0`) ve main'e gönderin.
+2. Aynı sürümle etiket atın: `git tag v1.3.0 && git push origin v1.3.0`.
+3. Windows iş akışı testleri çalıştırır, EXE'yi paketler, etiketin `APP_VERSION` ile aynı olduğunu
+   denetler ve sürüm sayfasına `FirsatRadarAI-windows.zip` ile `.sha256` dosyasını yükler.
+   Kullanıcıların uygulaması yeni sürümü bu sayfadan bulur.
 
 ## Sorun giderme
 

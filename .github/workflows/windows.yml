@@ -73,16 +73,28 @@ jobs:
         run: |
           Copy-Item README.md, docs\KURULUM_WINDOWS.md dist\FirsatRadarAI\
           Compress-Archive -Path dist\FirsatRadarAI -DestinationPath FirsatRadarAI-windows.zip
+          # Otomatik güncelleme indirilen paketi bu özetle doğrular.
+          $hash = (Get-FileHash FirsatRadarAI-windows.zip -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path FirsatRadarAI-windows.zip.sha256 -Value "$hash  FirsatRadarAI-windows.zip" -Encoding ascii -NoNewline
       - uses: actions/upload-artifact@v7
         with:
           name: FirsatRadarAI-windows
           path: |
             FirsatRadarAI-windows.zip
+            FirsatRadarAI-windows.zip.sha256
             selftest-*.json
           retention-days: 30
+      - name: Etiket ve uygulama sürümü aynı mı
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $v = python -c "import config; print(config.APP_VERSION)"
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "Etiket ${{ github.ref_name }} ile config.APP_VERSION ($v) uyuşmuyor" }
       - name: Sürüm sayfası (yalnızca v* etiketinde)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
-          files: FirsatRadarAI-windows.zip
+          files: |
+            FirsatRadarAI-windows.zip
+            FirsatRadarAI-windows.zip.sha256
           generate_release_notes: true
