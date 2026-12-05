@@ -92,7 +92,7 @@ def test_profile_tab_edit_and_validation(qapp, db):
     page = win.pages["settings"]
     assert win.stack.currentWidget() is page
     tab = page.profile_tab
-    assert tab.f["university"].text() == "Konya Teknik Üniversitesi"
+    assert tab.f["university"].text() == "Anadolu Örnek Üniversitesi"
     tab.f["grade"].setValue(4)
     tab.f["english_level"].setCurrentText("B2")
     tab.save()

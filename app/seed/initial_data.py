@@ -1,8 +1,7 @@
-"""İlk kurulum verisi: örnek kullanıcı profili, proje portföyü ve kaynak listesi.
+"""İlk kurulum verisi: boş kullanıcı profili ve kaynak listesi.
 
-Bütün alanlar uygulama içinden düzenlenebilir. Beceri seviyeleri belgede
-belirtilmediği için varsayılan olarak "orta" girilmiştir; kullanıcı
-güncellemelidir.
+Uygulama kişiseldir: profil, beceriler, ilgi alanları ve projeler her kullanıcı tarafından
+ilk açılışta uygulama içinden girilir. Burada hiçbir kişisel bilgi bulunmaz.
 
 Kaynakların hiçbiri için adaptör henüz doğrulanmadı
 (`integration_verified=False`). Bir adaptör yazılıp gerçek veriyle test
@@ -15,55 +14,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.logger import get_logger
-from app.database.models import (
-    AccessMethod,
-    Interest,
-    Project,
-    Skill,
-    SkillLevel,
-    Source,
-    TrustLevel,
-    User,
-)
+from app.database.models import AccessMethod, Source, TrustLevel, User
 
 log = get_logger("seed")
-
-PROFILE = {
-    "university": "Konya Teknik Üniversitesi",
-    "faculty": "Bilgisayar ve Bilişim Fakültesi",
-    "department": "Yapay Zekâ ve Makine Öğrenmesi",
-    "grade": 3,
-    "country": "Türkiye",
-    "city": "Konya",
-    "scope_preference": "national_first",  # Türkiye öncelikli, uygun uluslararası fırsatlar da
-    "career_goals": "Yapay zekâ ve makine öğrenmesi alanında Ar-Ge, staj, yarışma ve girişimcilik fırsatları.",
-    "timezone": "Europe/Istanbul",
-}
-
-SKILLS = [
-    "Python", "Makine öğrenmesi", "Derin öğrenme", "Bilgisayarlı görü", "Görüntü işleme",
-    "Doğal dil işleme", "Büyük dil modelleri", "RAG sistemleri", "LangChain", "LangGraph",
-    "Scikit-learn", "PyTorch", "OpenCV", "YOLO", "Flutter", "SQL ve veritabanları", "Git ve GitHub",
-]
-
-INTERESTS = [
-    "Yapay zekâ yarışmaları", "Hackathon ve ideathon", "Datathon", "Teknoloji yarışmaları",
-    "Staj ve genç yetenek programları", "Girişimcilik", "Kuluçka ve hızlandırma programları",
-    "TÜBİTAK projeleri", "Ar-Ge programları", "Savunma teknolojileri", "Robotik ve otonom sistemler",
-    "Sürdürülebilirlik", "Akıllı şehirler", "Akademik araştırma", "Burs ve eğitim programları",
-    "Uluslararası öğrenci programları",
-]
-
-PROJECTS = [
-    {"name": "KON-BİS", "domains": ["Sürdürülebilirlik", "Akıllı şehir", "Lojistik", "Girişimcilik"]},
-    {"name": "ContraVision AI", "domains": ["Bilgisayarlı görü", "VLM", "Araştırma"]},
-    {"name": "KTÜN Öğrenci Asistanı", "domains": ["LLM", "RAG", "NLP"]},
-    {"name": "ISAS", "domains": ["Robotik", "Otonom sistemler", "Görüntü işleme"]},
-    {"name": "Biber tohumu sınıflandırma", "domains": ["Tarım teknolojileri", "Bilgisayarlı görü"]},
-    {"name": "VERIQEN", "domains": ["LLM güvenliği", "Yapay zekâ güvenilirliği"],
-     "github_url": "https://github.com/esmanurpolattimur/VERIQEN"},
-    {"name": "RISK-GATE", "domains": ["Güvenilir yapay zekâ", "Risk yönetimi"]},
-]
 
 # Tarama sıklıkları (bölüm 4.4): kritik resmî 6s, yarışma/staj 12s, girişimcilik/akademik 24s.
 SOURCES = [
@@ -128,11 +81,7 @@ def seed_initial_data(session: Session) -> bool:
     if session.scalar(select(User).limit(1)) is not None:
         return False
 
-    user = User(**PROFILE)
-    user.skills = [Skill(name=n, level=SkillLevel.INTERMEDIATE) for n in SKILLS]
-    user.interests = [Interest(name=n) for n in INTERESTS]
-    user.projects = [Project(**p) for p in PROJECTS]
-    session.add(user)
+    session.add(User())  # boş profil; kullanıcı ilk açılışta kendisi doldurur
 
     existing = set(session.scalars(select(Source.key)))
     for src in SOURCES:
@@ -140,8 +89,7 @@ def seed_initial_data(session: Session) -> bool:
             session.add(Source(**src))
 
     session.flush()
-    log.info("Başlangıç verisi eklendi: %d beceri, %d ilgi alanı, %d proje, %d kaynak.",
-             len(SKILLS), len(INTERESTS), len(PROJECTS), len(SOURCES))
+    log.info("Başlangıç verisi eklendi: boş profil, %d kaynak.", len(SOURCES))
     return True
 
 

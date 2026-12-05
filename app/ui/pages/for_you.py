@@ -319,7 +319,18 @@ class ForYouPage(ScrollPage):
         rows = self.data.for_you(include_inactive=self.include_inactive.isChecked(),
                                  category=self.category.currentData(), min_score=self.min_score.value(), limit=40)
         self.count.setText(f"{len(rows)} fırsat" + (" (ilk 40)" if len(rows) >= 40 else ""))
-        if not rows:
+        p = self.data.profile() or {}
+        if not rows and not (p.get("department") or p.get("skills") or p.get("interests") or p.get("projects")):
+            card = PastelBlock(t.LAV, radius=24, margins=20)
+            card.body.addWidget(EmptyState(
+                "Önce profilini oluştur",
+                "Uygunluk puanları senin bölümüne, becerilerine, ilgi alanlarına ve projelerine göre hesaplanır."))
+            go = QPushButton("Profilimi oluştur →")
+            go.setObjectName("Primary")
+            go.clicked.connect(lambda: self.navigate.emit("profile"))
+            card.body.addWidget(go, alignment=Qt.AlignmentFlag.AlignCenter)
+            self.list.addWidget(card)
+        elif not rows:
             card = Card()
             card.body.addWidget(EmptyState(
                 "Bu filtrelerle eşleşen fırsat yok",

@@ -39,11 +39,11 @@ def test_all_tables_exist(db):
 def test_seed_profile_and_idempotent(db):
     with db.session() as s:
         user = UserRepository(s).primary()
-        assert user.university == "Konya Teknik Üniversitesi"
+        assert user.university == "Anadolu Örnek Üniversitesi"
         assert user.grade == 3
         assert len(user.skills) == 17
         assert len(user.interests) == 16
-        assert {p.name for p in user.projects} >= {"KON-BİS", "VERIQEN", "RISK-GATE"}
+        assert {p.name for p in user.projects} >= {"Akıllı Kampüs", "GüvenLLM", "Risk Kalkanı"}
         assert len(SourceRepository(s).list()) == 16
         # Hiçbir kaynak entegrasyonu doğrulanmış gibi gösterilmez.
         assert not any(src.integration_verified for src in SourceRepository(s).list())

@@ -48,6 +48,7 @@ class SettingsPage(ScrollPage):
         # --- Profil ve beceriler (eşleştirmede kullanılır)
         self.profile_tab = ProfileTab(ProfileManager(data.db))
         self.skills_tab = SkillsTab(ProfileManager(data.db))
+        self.profile_tab.profile_reset.connect(self.skills_tab.load)
         self.sections["profile"] = self._section("Profil bilgileri", "Ad soyad, üniversite ve bölüm, hedefler. "
                                                  "Fırsat eşleştirmesinde kullanılır.")
         lay.addWidget(self.profile_tab)

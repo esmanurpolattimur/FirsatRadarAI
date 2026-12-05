@@ -14,7 +14,7 @@
   kaydı ve sağlık takibi, başvuru durumları (gönderim için kullanıcı onayı
   zorunlu), görevler, ayarlar (gizli anahtar kaydı reddedilir).
 - SQLite çevrim içi yedekleme ve doğrulamalı geri yükleme.
-- Başlangıç verisi: profil, 17 beceri, 16 ilgi alanı, 7 proje, 16 kaynak.
+- Başlangıç verisi: boş profil ve 16 kaynak (kişisel veri yüklenmez; ilk açılışta profil oluşturma penceresi).
 - 28 otomatik test (hepsi geçiyor).
 
 **Testte bulunan ve düzeltilen hata**
@@ -76,7 +76,7 @@
   normalizasyona geçirildi.
 
 **Bilinen kısıtlar**
-- Başlangıçtaki 7 projenin açıklama, problem, çözüm ve teknoloji bilgileri boş; doldurulması
+- Kullanıcının projelerinin açıklama, problem, çözüm ve teknoloji bilgilerini doldurması
   Aşama 5'teki eşleştirme kalitesini doğrudan etkiler.
 
 ## Aşama 4 — Fırsat toplama motoru ✅

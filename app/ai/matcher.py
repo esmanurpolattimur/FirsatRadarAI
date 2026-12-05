@@ -47,8 +47,11 @@ def _expand(text: str) -> str:
 
 
 def build_profile(s) -> ProfileView | None:
+    """Profil boşsa None: kimseye ait olmayan “genel” puanlar üretilmez."""
+    from app.portfolio.profile_manager import is_profile_empty
+
     u = UserRepository(s).primary()
-    if u is None:
+    if is_profile_empty(u):
         return None
     projects = [ProjectView(p.id, p.name, _project_text(p), find_concepts(_project_text(p))) for p in u.projects]
     return ProfileView(
@@ -85,6 +88,9 @@ class MatchingEngine:
         with self._lock, self.db.session() as s:
             profile = build_profile(s)
             if profile is None:
+                user = UserRepository(s).primary()
+                if user is not None:  # profil boşaltıldıysa eski kişisel puanlar kalmasın
+                    s.execute(delete(OpportunityMatch).where(OpportunityMatch.user_id == user.id))
                 return 0
             weights = SettingsRepository(s).get("matching.weights") or {}
             today = self.today(s)

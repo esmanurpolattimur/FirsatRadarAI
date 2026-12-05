@@ -22,7 +22,7 @@ TODAY = date(2026, 11, 28)
 IST = ZoneInfo("Europe/Istanbul")
 
 
-def _opp(db, title="KON-BİS Girişim Programı", days=20, category=C.ENTREPRENEURSHIP, official=True, status=S.OPEN):
+def _opp(db, title="Akıllı Kampüs Girişim Programı", days=20, category=C.ENTREPRENEURSHIP, official=True, status=S.OPEN):
     with db.session() as s:
         dates = [] if days is None else [DateEvidence(DateType.APPLICATION_DEADLINE, TODAY + timedelta(days=days),
                                                       official)]

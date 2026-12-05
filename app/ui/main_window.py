@@ -361,6 +361,25 @@ class MainWindow(QMainWindow):
             if section and hasattr(self.pages[key], "show_section"):
                 self.pages[key].show_section(section)
 
+    def check_first_run(self) -> str | None:
+        """Profil boşsa ya da eski sürümlerin örnek profili duruyorsa karşılama penceresini gösterir.
+        Kullanıcının seçimini döner (pencere gösterilmediyse None)."""
+        from app.portfolio.profile_manager import ProfileManager, ProfileStatus
+        from app.ui.pages.welcome import CREATE_PROFILE, WelcomeDialog
+
+        pm = ProfileManager(self.data.db)
+        status = pm.status()
+        if status == ProfileStatus.READY:
+            return None
+        dlg = WelcomeDialog(pm, status, self)
+        dlg.exec()
+        if dlg.choice == CREATE_PROFILE:
+            self.navigate_to("settings", section="profile")
+        else:
+            self._refresh_current()
+        self._update_profile_card()
+        return dlg.choice
+
     def show_opportunity(self, opportunity_id: int) -> None:
         from app.ui.pages.opportunity_detail import OpportunityDetailDialog
 

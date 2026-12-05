@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
@@ -90,6 +90,8 @@ def _multiline(height: int = 70, placeholder: str = "") -> QPlainTextEdit:
 
 
 class ProfileTab(QWidget):
+    profile_reset = Signal()
+
     def __init__(self, manager: ProfileManager) -> None:
         super().__init__()
         self.pm = manager
@@ -151,8 +153,13 @@ class ProfileTab(QWidget):
         self.status = _status_label()
         save = _primary("Profili kaydet")
         save.clicked.connect(self.save)
+        reset = _danger("Profili sıfırla")
+        reset.setToolTip("Profil bilgilerini, becerileri, ilgi alanlarını ve projeleri siler. "
+                         "İlanlar, başvurular ve ayarlar korunur.")
+        reset.clicked.connect(lambda: self.reset())
         bar.addWidget(self.status, 1)
         bar.addStretch(1)
+        bar.addWidget(reset)
         bar.addWidget(save)
         lay.addLayout(bar)
         outer = QVBoxLayout(self)
@@ -187,6 +194,23 @@ class ProfileTab(QWidget):
                 self.f[e.field].setFocus()
             return
         _show_status(self.status, "Profil kaydedildi.", ok=True)
+
+    def reset(self, confirm: bool = True) -> bool:
+        if confirm:
+            from PySide6.QtWidgets import QMessageBox
+
+            answer = QMessageBox.question(
+                self, "Profili sıfırla",
+                "Profil bilgilerin, becerilerin, ilgi alanların ve projelerin silinecek. "
+                "İlanlar, başvurular ve ayarlar korunur.\n\nDevam edilsin mi?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+            if answer != QMessageBox.StandardButton.Yes:
+                return False
+        self.pm.reset()
+        self.load()
+        _show_status(self.status, "Profil sıfırlandı. Kendi bilgilerini girip kaydedebilirsin.", ok=True)
+        self.profile_reset.emit()
+        return True
 
 
 # --------------------------------------------------------------------------- #

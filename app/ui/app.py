@@ -125,6 +125,9 @@ def run_gui(ctx: AppContext, minimized: bool = False) -> int:
         window.hide()
     else:
         window.show()
+        from PySide6.QtCore import QTimer
+
+        QTimer.singleShot(0, window.check_first_run)  # boş ya da örnek profil: karşılama penceresi
     if window.tray is None:
         app.setQuitOnLastWindowClosed(True)
     scheduler.start()

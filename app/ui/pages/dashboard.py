@@ -65,6 +65,21 @@ class DashboardPage(ScrollPage):
                                         "Profiline ve ilgi alanlarına göre yeni fırsatları senin için derledik."))
 
         # --- uyarılar
+        if not (profile.get("department") or profile.get("skills") or profile.get("interests")
+                or profile.get("projects")):
+            block = PastelBlock(t.LAV, radius=24, margins=18)
+            row = QHBoxLayout()
+            msg = QLabel("<b>Profilin boş.</b> Fırsatları sana göre puanlayabilmem için bölümünü, becerilerini "
+                         "ve ilgi alanlarını ekle.")
+            msg.setTextFormat(Qt.TextFormat.RichText)
+            msg.setWordWrap(True)
+            row.addWidget(msg, 1)
+            go = QPushButton("Profilimi oluştur →")
+            go.setObjectName("Primary")
+            go.clicked.connect(lambda: self.navigate.emit("profile"))
+            row.addWidget(go)
+            block.body.addLayout(row)
+            self.body.addWidget(block)
         if d.demo_count:
             self.body.addWidget(Notice(f"Veritabanında {d.demo_count} DEMO kayıt var; bunlar gerçek ilan değildir."))
         if d.sources_verified == 0 or not d.recent:

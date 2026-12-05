@@ -31,22 +31,25 @@ FIELDS = [
     ("Doğal dil işleme", "nlp"), ("Büyük dil modelleri", "llm"), ("Veri bilimi", "data"),
     ("Robotik ve otonom sistemler", "robotics"), ("Savunma teknolojileri", "defense"),
     ("Sürdürülebilirlik", "sustain"), ("Akıllı şehirler", "smartcity"), ("Sağlık", "health"),
-    ("Girişimcilik", "entre"), ("Siber güvenlik", "cyber"),
+    ("Girişimcilik", "entre"), ("Siber güvenlik", "cyber"), ("Yazılım geliştirme", "software"),
+    ("Web ve mobil", "web"), ("Enerji", "energy"), ("Tarım ve gıda", "agri"), ("Finans", "fintech"),
+    ("Uzay ve havacılık", "space"), ("Eğitim", "education"), ("Oyun", "games"), ("Sosyal fayda", "social"),
 ]
-LOCATIONS = [("Her yer", None), ("Türkiye", "tr"), ("Konya", "konya"), ("Çevrim içi / uzaktan", "online"),
+# "Şehrim" seçeneği profildeki şehirle doldurulur (bkz. DiscoverPage._sync_city); şehir yoksa gizlenir.
+LOCATIONS = [("Her yer", None), ("Türkiye", "tr"), ("Şehrim", "mycity"), ("Çevrim içi / uzaktan", "online"),
              ("Yurt dışı", "abroad")]
 STATUSES = [("Açık ve yaklaşanlar", "active"), ("Hepsi", None), ("Kapananlar", "closed")]
 SORTS = [("Uyuma göre", "score"), ("Son tarihe göre", "deadline"), ("En yeni", "new")]
 PAGE_SIZE = 40
 
 
-def _location(r: OpportunityRow) -> set[str]:
+def _location(r: OpportunityRow, my_city: str = "") -> set[str]:
     text = normalize_text(f"{r.city or ''} {r.country or ''}")
     tags = set()
     if r.participation_mode == P.ONLINE:
         tags.add("online")
-    if "konya" in text:
-        tags |= {"konya", "tr"}
+    if my_city and my_city in text:
+        tags |= {"mycity", "tr"}
     if any(w in text for w in ("turkiye", "turkey", "istanbul", "ankara", "izmir")) or r.organization in (
             "TÜBİTAK",) or (r.organization or "").startswith("TEKNOFEST"):
         tags.add("tr")
@@ -106,11 +109,24 @@ class DiscoverPage(ScrollPage):
     def set_query(self, text: str) -> None:
         self.query.setText(text)
 
+    def _sync_city(self) -> str:
+        """“Şehrim” seçeneğinin yazısını profildeki şehre göre günceller; normalleştirilmiş şehri döner."""
+        city = ((self.data.profile() or {}).get("city") or "").strip()
+        idx = self.location.findData("mycity")
+        view = self.location.view()
+        if idx >= 0:
+            self.location.setItemText(idx, city or "Şehrim (profilde yok)")
+            view.setRowHidden(idx, not city)
+            if not city and self.location.currentIndex() == idx:
+                self.location.setCurrentIndex(0)
+        return normalize_text(city)
+
     def refresh(self) -> None:
+        my_city = self._sync_city()
         self.rows = self.data.opportunities()
         for r in self.rows:
             r._concepts = set(find_concepts(f"{r.title} {r.subcategory or ''} {r.description or ''}"))
-            r._loc = _location(r)
+            r._loc = _location(r, my_city)
             r._hay = normalize_text(f"{r.title} {r.organization or ''} {r.subcategory or ''}")
         self._apply()
 

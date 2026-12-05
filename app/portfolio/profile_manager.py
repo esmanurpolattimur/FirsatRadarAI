@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import Enum
 
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.core.event_bus import bus
 from app.core.logger import get_logger
 from app.database.connection import Database
-from app.database.models import Interest, Skill, SkillLevel, User
-from app.database.repository import UserRepository
+from app.database.models import Interest, OpportunityMatch, Skill, SkillLevel, User
+from app.database.repository import SettingsRepository, UserRepository
 from app.processors.normalizer import normalize_text
 from app.portfolio.validation import ValidationError, clean_str, clean_url, require_str, same_name
 
@@ -66,6 +69,31 @@ class FullProfile:
 _PROFILE_FIELDS = tuple(ProfileData.__dataclass_fields__)
 
 
+class ProfileStatus(str, Enum):
+    EMPTY = "empty"                    # henüz profil girilmedi (yeni kurulum)
+    LEGACY_EXAMPLE = "legacy_example"  # eski sürümlerin herkese yüklediği örnek profil
+    READY = "ready"
+
+
+# Kullanıcı "profil hazır / bu profil benim" dediğinde ayarlara yazılır; bir daha sorulmaz.
+SETUP_DONE_KEY = "profile.setup_done"
+
+# 1.1.0 ve öncesi, ilk açılışta geliştiricinin kendi profilini (üniversite, bölüm, 7 proje) herkesin
+# veritabanına yazıyordu. O profili kişisel bilgileri koda koymadan tanımak için yalnızca özetini tutarız.
+_LEGACY_FINGERPRINT = "32872a68a5732f67cb17f398df10cf74a799fc81a9474d9d27950a61947969e2"
+
+
+def profile_fingerprint(u: User) -> str:
+    key = "|".join([normalize_text(u.university), normalize_text(u.department)]
+                   + sorted(normalize_text(p.name) for p in u.projects))
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def is_profile_empty(u: User | None) -> bool:
+    """Eşleştirmede kullanılacak hiçbir bilgi yoksa profil boştur."""
+    return u is None or not (u.department or u.career_goals or u.skills or u.interests or u.projects)
+
+
 class ProfileManager:
     """Tek kullanıcılı (V1) profil işlemleri. Değişiklikte `profile.changed` yayınlar."""
 
@@ -91,6 +119,39 @@ class ProfileManager:
                 interests=[InterestData(i.id, i.name, i.weight)
                            for i in sorted(u.interests, key=lambda x: normalize_text(x.name))],
             )
+
+    # ------------------------------------------------------------------ #
+    # İlk kurulum durumu
+    # ------------------------------------------------------------------ #
+    def status(self) -> ProfileStatus:
+        with self.db.session() as s:
+            u = UserRepository(s).primary()
+            if is_profile_empty(u):
+                return ProfileStatus.EMPTY
+            if not SettingsRepository(s).get(SETUP_DONE_KEY) and profile_fingerprint(u) == _LEGACY_FINGERPRINT:
+                return ProfileStatus.LEGACY_EXAMPLE
+            return ProfileStatus.READY
+
+    def mark_setup_done(self) -> None:
+        with self.db.session() as s:
+            SettingsRepository(s).set(SETUP_DONE_KEY, True)
+
+    def reset(self) -> None:
+        """Profili boşaltır: kişisel alanlar, beceriler, ilgi alanları, projeler ve bunlara dayanan
+        uygunluk puanları silinir. İlanlar, kaynaklar, başvurular ve ayarlar korunur."""
+        with self.db.session() as s:
+            u = self._user(s)
+            defaults = ProfileData()
+            for f in _PROFILE_FIELDS:
+                setattr(u, f, getattr(defaults, f))
+            u.skills.clear()
+            u.interests.clear()
+            u.projects.clear()
+            s.flush()
+            s.execute(delete(OpportunityMatch).where(OpportunityMatch.user_id == u.id))
+            SettingsRepository(s).set(SETUP_DONE_KEY, False)
+        log.info("Profil sıfırlandı.")
+        bus.publish("profile.changed")
 
     # ------------------------------------------------------------------ #
     @staticmethod
@@ -124,6 +185,7 @@ class ProfileManager:
             u = self._user(s)
             for f in _PROFILE_FIELDS:
                 setattr(u, f, getattr(clean, f))
+            SettingsRepository(s).set(SETUP_DONE_KEY, True)  # kullanıcı kendi profilini kaydetti
         log.info("Profil güncellendi.")
         bus.publish("profile.changed")
 

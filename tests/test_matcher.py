@@ -59,13 +59,13 @@ def test_requirement_extraction_with_evidence():
 # --------------------------------------------------------------------------- #
 
 def _profile(**kw):
-    base = dict(department="Yapay Zekâ ve Makine Öğrenmesi", grade=3, country="Türkiye", city="Konya",
+    base = dict(department="Yapay Zekâ Mühendisliği", grade=3, country="Türkiye", city="Eskişehir",
                 citizenship=None, scope_preference="national_first", career_goals="Yapay zekâ Ar-Ge",
                 skills=[("Python", SkillLevel.ADVANCED), ("Makine öğrenmesi", SkillLevel.INTERMEDIATE),
                         ("Bilgisayarlı görü", SkillLevel.INTERMEDIATE), ("Büyük dil modelleri", SkillLevel.BEGINNER)],
                 interests=[("Hackathon ve ideathon", 1.0), ("Sürdürülebilirlik", 1.0), ("TÜBİTAK projeleri", 1.0)],
-                projects=[ProjectView(1, "VERIQEN", "LLM güvenliği", find_concepts("LLM güvenliği yapay zeka")),
-                          ProjectView(2, "KON-BİS", "Sürdürülebilir lojistik akıllı şehir",
+                projects=[ProjectView(1, "GüvenLLM", "LLM güvenliği", find_concepts("LLM güvenliği yapay zeka")),
+                          ProjectView(2, "Akıllı Kampüs", "Sürdürülebilir lojistik akıllı şehir",
                                       find_concepts("Sürdürülebilir lojistik akıllı şehir")),
                           ProjectView(3, "Arşiv", "Araştırma", find_concepts("Araştırma"))])
     base.update(kw)
@@ -93,8 +93,8 @@ def test_relevant_online_ai_hackathon_scores_high_with_reasons():
     r = _score(_opp())
     assert r.total >= 75 and not r.blockers
     assert any("Bölümünle" in x for x in r.reasons)
-    assert any("VERIQEN" in x for x in r.reasons)
-    assert r.related_projects[0][1] == "VERIQEN"
+    assert any("GüvenLLM" in x for x in r.reasons)
+    assert r.related_projects[0][1] == "GüvenLLM"
     assert set(r.breakdown) == set(DEFAULT_WEIGHTS)
     assert all(0 <= r.breakdown[k] <= DEFAULT_WEIGHTS[k] for k in r.breakdown)
 
@@ -165,7 +165,7 @@ def _add(session, title, desc, **kw):
 
 
 def test_engine_stores_general_and_project_matches(db):
-    ProjectManager(db).save(ProjectData(id=None, name="ContraVision X", description="Bilgisayarlı görü ve VLM",
+    ProjectManager(db).save(ProjectData(id=None, name="GörüNet X", description="Bilgisayarlı görü ve VLM",
                                         technologies=["PyTorch", "YOLO"]))
     with db.session() as s:
         a = _add(s, "Computer Vision Hackathon", "Object detection with YOLO and PyTorch. Teams of 2-4.")

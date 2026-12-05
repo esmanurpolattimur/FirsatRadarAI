@@ -20,7 +20,7 @@ def test_clean_helpers():
 def test_profile_load_and_save(db):
     pm = ProfileManager(db)
     full = pm.load()
-    assert full.profile.university == "Konya Teknik Üniversitesi"
+    assert full.profile.university == "Anadolu Örnek Üniversitesi"
     assert len(full.skills) == 17 and len(full.interests) == 16
     p = full.profile
     p.grade = 4
@@ -71,7 +71,7 @@ def test_project_crud(db):
     assert len(pm.list()) == 7
     pid = pm.save(ProjectData(name="FırsatRadar AI", description="Fırsat asistanı",
                               technologies="Python, PySide6, SQLite", domains=["Yapay zekâ", "Kariyer"],
-                              team_members="Ayşe\nMehmet", github_url="github.com/esmanurpolattimur/FirsatRadarAI",
+                              team_members="Ayşe\nMehmet", github_url="github.com/ornek/proje",
                               stage="MVP"))
     p = pm.get(pid)
     assert p.technologies == ["Python", "PySide6", "SQLite"]
@@ -84,7 +84,7 @@ def test_project_crud(db):
     assert pm.get(pid).problem == "Fırsatlar dağınık."
 
     with pytest.raises(ValidationError) as e:
-        pm.save(ProjectData(name="veriqen"))
+        pm.save(ProjectData(name="güvenllm"))
     assert e.value.field == "name"
     with pytest.raises(ValidationError):
         pm.save(ProjectData(name=""))

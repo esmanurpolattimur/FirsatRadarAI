@@ -26,8 +26,9 @@ pip install -r requirements.txt
 python main.py
 ```
 
-`python main.py` masaüstü uygulamasını açar. İlk çalıştırmada `data/database/firsatradar.db` oluşturulur ve örnek profil,
-7 proje ve 16 kaynak yüklenir.
+`python main.py` masaüstü uygulamasını açar. İlk çalıştırmada `data/database/firsatradar.db` oluşturulur ve yalnızca 16 kaynak yüklenir;
+profil boş gelir. Açılışta çıkan pencereden kendi profilini (bölüm, beceri, ilgi alanı, proje)
+oluşturursun; öneriler bu profile göre puanlanır. Kişisel bilgiler yalnızca senin bilgisayarında saklanır.
 
 ```powershell
 python main.py summary           # komut satırında özet

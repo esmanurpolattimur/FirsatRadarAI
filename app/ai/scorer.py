@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
-from app.ai.lexicon import concept, find_concepts
+from app.ai.lexicon import concept, department_concepts, find_concepts
 from app.ai.requirements import AUDIENCE_LABELS, EligibilityAnalysis
 from app.database.models import OpportunityCategory as C
 from app.database.models import OpportunityStatus as S
@@ -27,10 +27,13 @@ CRITERIA_LABELS = {"department": "Bölüm uygunluğu", "skills": "Teknik yetkinl
 BLOCKER_CAP = 25.0
 PROJECT_RELATED_THRESHOLD = 0.35
 
-# Bölüm "Yapay Zekâ ve Makine Öğrenmesi" için doğrudan ilgili teknik kavramlar.
+# Teknik (bilişim) alan kavramları. Kullanıcının bölümü bu alanlardan birine giriyorsa, bölümüyle
+# doğrudan eşleşmeyen diğer teknik alanlar "yakın alan" sayılır. Bölümün kendisi her zaman
+# kullanıcının profilinden okunur; hiçbir bölüm varsayılmaz.
 _TECH_CORE = {"ai", "ml", "dl", "cv", "nlp", "llm", "rag", "data", "python", "software", "ai_safety"}
 _TECH_NEAR = {"robotics", "iot", "cloud", "database", "mobile", "web", "cyber", "chip", "arvr", "quantum",
               "blockchain"}
+_TECH_ALL = _TECH_CORE | _TECH_NEAR
 _LEVEL_WEIGHT = {SkillLevel.ADVANCED: 1.0, SkillLevel.INTERMEDIATE: 0.8, SkillLevel.BEGINNER: 0.5}
 # Alt kavram → üst kavram (makine öğrenmesi bilen yapay zekâ da biliyordur).
 IMPLIES = {"ml": {"ai"}, "dl": {"ml", "ai"}, "cv": {"ai"}, "nlp": {"ai"}, "llm": {"nlp", "ai"},
@@ -85,7 +88,7 @@ class ProfileView:
     goal_concepts: set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
-        self.department_concepts = expand_concepts(find_concepts(self.department))
+        self.department_concepts = expand_concepts(department_concepts(self.department))
         for name, level in self.skills:
             for key in expand_concepts(find_concepts(name)):
                 w = _LEVEL_WEIGHT.get(level, 0.8)
@@ -165,10 +168,13 @@ def _lower_first(s: str) -> str:
 
 def score_department(p: ProfileView, opp_c: set[str], opp: OpportunityView | None = None,
                      el: EligibilityAnalysis | None = None) -> CriterionResult:
-    core = opp_c & (_TECH_CORE | p.department_concepts)
+    if not (p.department or "").strip():
+        return CriterionResult(0.5, gaps=["Profilinde bölüm yok; bölüm uygunluğu değerlendirilemedi."])
+    dept = p.department_concepts - GENERIC
+    core = opp_c & dept
     if core:
         return CriterionResult(1.0, [f"Bölümünle doğrudan ilişkili ({_labels(sorted(core)[:3])})."])
-    near = opp_c & _TECH_NEAR
+    near = (opp_c & _TECH_ALL) - GENERIC if dept & _TECH_ALL else set()
     if near:
         return CriterionResult(0.6, [f"Bölümüne yakın bir teknik alan ({_labels(sorted(near)[:2])})."])
     specific = opp_c - GENERIC

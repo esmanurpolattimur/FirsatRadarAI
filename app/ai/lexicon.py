@@ -173,3 +173,63 @@ def concepts_of_terms(terms: list[str]) -> dict[str, list[str]]:
         for key in find_concepts(term):
             out.setdefault(key, []).append(term)
     return out
+
+
+# --------------------------------------------------------------------------- #
+# Bölüm adı → ilgili alan kavramları
+# --------------------------------------------------------------------------- #
+# Bölüm adları ("Bilgisayar Mühendisliği", "Tıp", "İşletme") ilan metinlerindeki kavram kalıplarına
+# genellikle uymaz. Bu tablo bölüm adındaki anahtar kelimeleri, o bölümün doğrudan ilgili sayılacağı
+# alanlara eşler. Kalıplar normalleştirilmiş metinde kelime başından aranır.
+DEPARTMENT_FIELDS: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = tuple(
+    (pats, frozenset(keys)) for pats, keys in (
+        (("bilgisayar", "computer"), {"software", "ai", "data", "database", "web", "mobile", "cyber", "cloud"}),
+        (("yazilim", "software"), {"software", "web", "mobile", "database", "cloud"}),
+        (("yapay zeka", "makine ogren", "artificial intelligence", "machine learning"), {"ai", "ml", "data"}),
+        (("veri bilim", "data science", "istatistik", "statistic"), {"data", "ml"}),
+        (("yonetim bilisim", "bilisim sistem", "management information"), {"software", "data", "database"}),
+        (("bilisim guvenlig", "siber", "cyber"), {"cyber"}),
+        (("elektrik", "elektronik", "electrical", "electronic"), {"iot", "chip", "energy", "robotics"}),
+        (("mekatronik", "mechatronic", "kontrol ve otomasyon", "otomasyon"), {"robotics", "iot"}),
+        (("makine muhendis", "mechanical"), {"robotics", "energy", "defense", "mobility"}),
+        (("uzay", "havacilik", "ucak", "aerospace", "aeronautic", "astronot"), {"space", "defense"}),
+        (("endustri", "industrial"), {"mobility", "data"}),
+        (("enerji", "energy"), {"energy", "sustain"}),
+        (("cevre", "environment"), {"sustain", "energy"}),
+        (("insaat", "civil engineering", "mimar", "architect", "sehir ve bolge", "urban"), {"smartcity", "sustain"}),
+        (("ziraat", "tarim", "agricult", "gida", "food", "biyosistem"), {"agri"}),
+        (("tip!", "tip fakultesi", "medicine", "hemsire", "nursing", "eczaci", "pharma", "saglik", "health",
+          "biyomedikal", "biomedical", "dis hekim", "dentist", "fizyoterapi", "beslenme"), {"health"}),
+        (("biyoloji", "biology", "genetik", "genetic", "molekuler", "molecular", "biyokimya"), {"health"}),
+        (("fizik", "physics"), {"quantum"}),
+        (("matematik", "mathemat"), {"data"}),
+        (("isletme", "business", "iktisat", "ekonomi", "economic", "finans", "finance", "bankacilik", "muhasebe",
+          "girisimcilik"), {"fintech", "entre"}),
+        (("ogretmen", "egitim", "education", "pedagoji"), {"education"}),
+        (("oyun", "game", "grafik tasarim", "dijital tasarim", "animasyon", "animation"), {"games", "arvr"}),
+        (("lojistik", "logistic", "ulastirma", "denizcilik", "maritime"), {"mobility"}),
+        (("psikoloji", "psychology", "sosyoloji", "sociology", "sosyal hizmet", "hukuk", "law", "uluslararasi iliski",
+          "siyaset", "political"), {"social"}),
+    )
+)
+
+
+@lru_cache(maxsize=1)
+def _department_compiled() -> tuple[tuple[re.Pattern, frozenset[str]], ...]:
+    out = []
+    for pats, keys in DEPARTMENT_FIELDS:
+        alts = "|".join(re.escape(p[:-1]) + r"(?![a-z0-9])" if p.endswith("!") else re.escape(p) for p in pats)
+        out.append((re.compile(rf"(?<![a-z0-9])(?:{alts})"), keys))
+    return tuple(out)
+
+
+def department_concepts(department: str | None) -> set[str]:
+    """Bölüm adının ilgili olduğu alan kavramları (bölüm adındaki teknik terimler dahil)."""
+    norm = normalize_text(department)
+    if not norm:
+        return set()
+    keys = set(find_concepts(department))
+    for rx, fields in _department_compiled():
+        if rx.search(norm):
+            keys |= fields
+    return keys
